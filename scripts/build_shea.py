@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Shrink the photos in assets/shea into shearadio/data/shea.bin.gz, so the program can show them without an image library."""
+import gzip
+import json
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageEnhance
+
+ROOT = Path(__file__).resolve().parent.parent
+# file, crop (left, top, right, bottom as fractions), sharpen
+PICS = [("shea-05-blue-eyes", (0, 0, 1, .72)), ("shea-04-running", (.12, .40, .95, .95)), ("shea-07-snow", (.12, .08, .92, 1)),
+        ("shea-06-recliner", (0, 0, 1, 1)), ("shea-01-profile", (0, 0, 1, .92)), ("shea-02-couch-portrait", (.20, .12, .95, .95)),
+        ("shea-03-dandelions", (.12, .15, .88, 1))]
+W = 400
+
+
+def main():
+    blob, meta = b"", []
+    for name, (a, b, c, d) in PICS:
+        im = Image.open(ROOT / "assets" / "shea" / f"{name}.jpg").convert("RGB")
+        im = im.crop((int(a * im.width), int(b * im.height), int(c * im.width), int(d * im.height)))
+        im = im.resize((W, round(W * im.height / im.width)), Image.LANCZOS)
+        im = ImageEnhance.Contrast(ImageEnhance.Sharpness(im).enhance(1.5)).enhance(1.06)
+        x = np.asarray(im, np.uint8) & 0xF8
+        meta.append([name, im.width, im.height])
+        blob += np.diff(x.astype(np.int16), axis=1, prepend=0).astype(np.uint8).tobytes()   # differences pack smaller
+    head = json.dumps(meta).encode()
+    out = ROOT / "shearadio" / "data" / "shea.bin.gz"
+    with open(out, "wb") as f, gzip.GzipFile("", "wb", 9, f, mtime=0) as g:
+        g.write(len(head).to_bytes(4, "big") + head + blob)
+    print(out.name, out.stat().st_size)
+
+
+main()

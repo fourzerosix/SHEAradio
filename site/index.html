@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SHEAradio - all the world, on one dial</title>
+  <meta name="description" content="Spin a globe, stop anywhere, and hear what is on the air there right now. A terminal radio with tens of thousands of stations, named for a husky called Shea.">
+  <meta property="og:title" content="SHEAradio">
+  <meta property="og:description" content="All the world, on one dial. A terminal radio named for Shea.">
+  <meta property="og:image" content="https://fourzerosix.github.io/SHEAradio/assets/images/social-card.jpg">
+  <link rel="icon" href="assets/images/shearadio-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="top">
+  <a class="brand" href="index.html"><img src="assets/images/shearadio-icon.png" alt="" width="34" height="34">SHEAradio</a>
+  <a href="#stages">Stages</a><a href="#install">Install</a><a href="#shea">Shea</a><a href="docs.html">Docs</a>
+  <a href="https://github.com/fourzerosix/SHEAradio">GitHub</a>
+</nav>
+
+<header class="hero">
+  <h1>All the world, on one dial.</h1>
+  <p>SHEAradio is a radio for your terminal. Spin a globe, stop anywhere, and listen to whatever is on the air there right now. This one runs in your browser, so you can try it.</p>
+</header>
+
+<section class="set" aria-label="Web radio">
+  <canvas id="globe" tabindex="0" role="img" aria-label="A globe of radio stations. Drag to spin it, or use the arrow keys."></canvas>
+  <div class="panel">
+    <p class="state" id="state">Switched off</p>
+    <h2 id="name">Turn it on, then spin the globe</h2>
+    <p id="place">Let go anywhere. It tunes in whatever is closest.</p>
+    <div class="keys">
+      <button id="power" class="primary">Switch on</button>
+      <button id="dice">Take me anywhere</button>
+      <button id="next">Next station nearby</button>
+    </div>
+    <label class="vol">Volume <input id="vol" type="range" min="0" max="100" value="70"></label>
+    <p class="note" id="count"></p>
+  </div>
+</section>
+
+<section id="stages">
+  <h2>Thirty-one ways to look at a song</h2>
+  <p>Every picture below is made of text characters in a terminal. They move with the music, and many follow the station: the sky shows its real time of day, and the skyline grows with its city. The station names in them are made up.</p>
+  <div class="gallery">
+@GALLERY@
+  </div>
+</section>
+
+<section class="two">
+  <div>
+    <h2>More than music</h2>
+    <p>Police and fire scanners. Ham radio and time signals through real shortwave receivers that you tune yourself. Weather radio. Microphones left open in forests and harbors. Hydrophones where the killer whales are.</p>
+    <p>Pause it, rewind it, record it song by song. Run it through an effects rack. Ask four hundred stations at once who is playing the song you want.</p>
+  </div>
+  <div>
+    <h2>And a host</h2>
+    <p>DJ Shea announces the station, the song and the hour in the manner of 1957. She works offline, on your machine.</p>
+    <audio controls preload="none" src="assets/dj/hello1.mp3"></audio>
+    <audio controls preload="none" src="assets/dj/id5.mp3"></audio>
+    <audio controls preload="none" src="assets/dj/bye1.mp3"></audio>
+  </div>
+</section>
+
+<section id="install">
+  <h2>Install</h2>
+<pre><code>pipx install "shearadio[ffmpeg,voice]"
+shearadio</code></pre>
+  <p>Linux and macOS, Python 3.9 or newer, no root needed. Happy over SSH and ThinLinc. With Docker, this opens a make-believe planet to look around in:</p>
+<pre><code>docker run -it --rm fourzerosix/shearadio</code></pre>
+  <p>Everything else is in <a href="docs.html">the docs</a>.</p>
+</section>
+
+<section id="shea">
+  <h2>Shea</h2>
+  <p>This radio is named in memory of Shea, a Siberian husky with ice blue eyes. Shea trots through the city walk, runs the snowy trail, sleeps by the campfire, and has the best seat in the studio.</p>
+  <div class="album">
+    <img src="assets/shea/shea-05-blue-eyes.jpg" alt="Shea on the couch with a toy, looking straight at the camera" loading="lazy">
+    <img src="assets/shea/shea-04-running.jpg" alt="Shea running across a green field" loading="lazy">
+    <img src="assets/shea/shea-07-snow.jpg" alt="Shea walking through deep snow in a red harness" loading="lazy">
+    <img src="assets/shea/shea-02-couch-portrait.jpg" alt="Shea resting on a couch, in black and white" loading="lazy">
+    <img src="assets/shea/shea-01-profile.jpg" alt="Shea in profile against a pale sky" loading="lazy">
+    <img src="assets/shea/shea-06-recliner.jpg" alt="Shea resting on the arm of a blue recliner" loading="lazy">
+    <img src="assets/shea/shea-03-dandelions.jpg" alt="Shea stretched out asleep among dandelions" loading="lazy">
+  </div>
+</section>
+
+<footer>Version @VERSION@. GPL-3.0. Station data from <a href="https://www.radio-browser.info">Radio Browser</a> and <a href="https://iprd-org.github.io/iprd/">IPRD</a>. Everything you hear belongs to the broadcasters.</footer>
+<script src="world.js"></script>
+<script src="radio.js"></script>
+</body>
+</html>
