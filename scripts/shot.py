@@ -19,6 +19,9 @@ BLOCKS.update({0x2580 + n: (0, 1 - n / 8, 1, 1) for n in range(1, 8)})
 
 def render(scr, path, bgdef=(12, 12, 14)):
     im = Image.new("RGB", (scr.w * CW, scr.h * CH), bgdef)
+    if scr.image is not None:                                      # real pixels, as kitty and friends would show them
+        y0, x0, h, w, a = scr.image
+        im.paste(Image.fromarray(a).resize((w * CW, h * CH), Image.LANCZOS), (x0 * CW, y0 * CH))
     d = ImageDraw.Draw(im)
     f, fb = ImageFont.truetype(FONT, 16), ImageFont.truetype(FONT.replace("Mono.ttf", "Mono-Bold.ttf"), 16)
     for y in range(scr.h):
