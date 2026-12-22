@@ -1,6 +1,6 @@
 # Releasing SHEAradio
 
-Publishing a GitHub Release does everything:
+Publishing a GitHub Release publishes the package and the image. Pushing to `main` runs the tests and deploys the site:
 
 | Workflow file | What it does | Result |
 | --- | --- | --- |
@@ -14,8 +14,8 @@ Publishing a GitHub Release does everything:
 1. **PyPI trusted publishing** (no token needed). Go to https://pypi.org/manage/account/publishing/ and add a
    *pending publisher*: project `shearadio`, owner `fourzerosix`, repository `SHEAradio`, workflow `python-publish.yml`,
    environment `pypi`.
-2. **GitHub environment**: repo Settings > Environments > New environment named `pypi`. Leave "Deployment branches and tags" on *No restriction* (or add a tag rule `v*`), because release runs come from a tag.
-3. **GitHub Pages**: repo Settings > Pages > Build and deployment > Source: **GitHub Actions**. Then Settings > Environments > `github-pages` > Deployment branches and tags > add a **tag** rule `v*` (the default only allows `main`, which blocks release-triggered deploys).
+2. **GitHub environment**: nothing to do. `pypi` is created on the first release. If you add protection rules to it later, allow the tags `v*`.
+3. **GitHub Pages**: repo Settings > Pages > Build and deployment > Source: **GitHub Actions**. The site then deploys on every push to `main` that touches it.
 4. **Docker Hub** (optional but matches your other projects): create an access token at
    https://hub.docker.com/settings/security, then in the repo Settings > Secrets and variables > Actions add
    `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`. Without them only GHCR is published.
@@ -45,7 +45,7 @@ version number (for example 0.2.2).
 | "Tag vX does not match version" | Bump `shearadio/__init__.py`, push, delete the release and tag, create them again |
 | Docker Hub login fails | Re-create the token; the username is your Docker Hub login, not your email |
 | Pages: "Get Pages site failed" or 404 | Settings > Pages > Source must be "GitHub Actions" |
-| Pages: "Tag vX is not allowed to deploy to github-pages" | Add a tag rule `v*` under Settings > Environments > github-pages |
+| Pages: "Get Pages site failed" | Set Source to GitHub Actions under Settings > Pages, then run the workflow again |
 | The macOS test job fails | The release is blocked on purpose; fix the test, bump the version, release again |
 | Need the logs | `gh run list --limit 5` then `gh run view RUN_ID --log-failed` |
 | Workflows do not start | The release must be *published* (not a draft), and created by you, not by another workflow using `GITHUB_TOKEN` |
