@@ -26,16 +26,16 @@ Publishing a GitHub Release publishes the package and the image. Pushing to `mai
 ## Every release
 
 ```bash
-make bump V=0.2.1              # edits shearadio/__init__.py and adds a CHANGELOG section
+make bump V=0.3.1              # edits shearadio/__init__.py and adds a CHANGELOG section
 $EDITOR CHANGELOG.md           # describe the changes
-git commit -am "Release 0.2.1" && git push
+git commit -am "Release 0.3.1" && git push
 make release-check             # version, changelog and clean tree are consistent
-gh release create v0.2.1 --generate-notes      # or use the GitHub web UI: Releases > Draft a new release
+gh release create v0.3.1 --generate-notes      # or use the GitHub web UI: Releases > Draft a new release
 ```
 
 The tag must be `v` plus the version in `shearadio/__init__.py`. The PyPI workflow refuses to publish if they differ.
 Watch progress in the Actions tab. PyPI never accepts the same version twice, so a failed publish needs a new
-version number (for example 0.2.2).
+version number (for example 0.3.2).
 
 ## If something fails
 
@@ -54,7 +54,7 @@ version number (for example 0.2.2).
 
 If PyPI never received the version (the publish job did not run), you can delete the release and tag and recreate them.
 If anything was already published (for example the Docker image), bump to the next patch version instead.
-After a fix: `make bump V=0.2.2`, edit `CHANGELOG.md`, commit, push, `gh release create v0.2.2 --generate-notes`.
+After a fix: `make bump V=0.3.2`, edit `CHANGELOG.md`, commit, push, `gh release create v0.3.2 --generate-notes`.
 
 ## README images
 
