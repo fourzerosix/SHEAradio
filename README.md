@@ -21,8 +21,9 @@ whatever is on the air there right now.**
 
 ## Shea
 
-This radio is named in memory of Shea, a Siberian husky with ice blue eyes. Shea trots through the city walk, runs the snowy trail, sleeps
-by the campfire, and has the best seat in the studio. The photos live in [`assets/shea`](assets/shea).
+> To my first best friend, my winter warrior, my dandelion eating sweet blue-eyed girl - pouncing through the Montana snow. You taught me how to be selfless and love unconditionally and without reason. We miss you Shea Bay - we love you Mama Bear.
+
+Shea trots through the city walk, runs the snowy trail, sleeps by the campfire, and has the best seat in the studio. The photos live in [`assets/shea`](assets/shea).
 
 | | | |
 | --- | --- | --- |
@@ -38,28 +39,31 @@ by the campfire, and has the best seat in the studio. The photos live in [`asset
 6. [Scanners, hams, whales and weather](#scanners-hams-whales-and-weather)
 7. [DJ Shea](#dj-shea)
 8. [Sound: effects, speakers, rewind, tape](#sound-effects-speakers-rewind-tape)
-9. [Keys and mouse](#keys-and-mouse)
-10. [Without the big screen](#without-the-big-screen)
-11. [Where the stations come from](#where-the-stations-come-from)
-12. [What leaves your machine](#what-leaves-your-machine)
-13. [Settings and files](#settings-and-files)
-14. [How it works](#how-it-works)
-15. [Troubleshooting](#troubleshooting)
-16. [Development](#development)
-17. [Roadmap](#roadmap)
+9. [Nerd mode](#nerd-mode)
+10. [Keys and mouse](#keys-and-mouse)
+11. [Without the big screen](#without-the-big-screen)
+12. [Where the stations come from](#where-the-stations-come-from)
+13. [What leaves your machine](#what-leaves-your-machine)
+14. [Settings and files](#settings-and-files)
+15. [How it works](#how-it-works)
+16. [Troubleshooting](#troubleshooting)
+17. [Development](#development)
+18. [Roadmap](#roadmap)
 
 ## What it does
 
-- **A globe you can spin**, with real coastlines, daylight where the sun is, and every station a dot. Let go and it tunes in what is under the cross.
+- **A globe you can spin**, with real coastlines, daylight where the sun is, and every station a dot. Let go and it tunes in what is under the cross. Five styles, including topography and a snow globe that swirls when you spin it.
 - **Tens of thousands of stations**, searched instantly by name, country, town, genre, mood, decade, language, bitrate, distance or time of day.
-- **Radio that is not a radio station**: ham operators, time signals and pilots through real shortwave receivers that *you* tune, police and fire scanners,
-  weather radio, open microphones in forests and harbors, and hydrophones where the killer whales are.
-- **31 stages** to watch while you listen, from a 1930s cathedral radio to a satellite, a campfire and a walk through the city.
-- **DJ Shea**, who announces the station, the song and the hour in the manner of 1957. Offline, on your machine.
-- **Pause and rewind live radio**, record it losslessly with a new file per song, or tape exactly what you hear.
-- **An effects rack** with knobs, a 10-band equalizer, seven vintage speakers, and static between stations.
+- **Radio that is not a radio station**: ham operators, time signals and pilots through real shortwave receivers that *you* tune, police and fire scanners, stations run by AI agents,
+  a satellite turned into sound, a beehive, a pond, and hydrophones where the killer whales are.
+- **Weather for the whole world**: spoken forecasts for 280 cities, pilot weather broadcasts from four continents, and rain on the windshield when it rains at the station.
+- **Real pictures** in terminals that can show pixels, and a wall of tiny lamps everywhere else. 31 stages to watch while you listen.
+- **DJ Shea**, close to the microphone and in no hurry. She announces stations and songs, reads the weather, speaks six languages, and knows Morse code. Offline, on your machine.
+- **Pause and rewind live radio**, record it losslessly with a new file per song, keep the last minute after the fact, and export to MP3, FLAC, WAV or OGG.
+- **An effects pedalboard** with 13 pedals and a 10-band equalizer, seven vintage speakers, and static between stations.
+- **Nerd mode**: the whole signal path with live numbers.
 - **Song hunt**: ask up to 400 stations at once who is playing the song or artist you want.
-- Presets, favorites, song log, scan, teleport, sleep timer, alarm clock, remote control, 44 themes, a btop-style `Esc` menu and full mouse support.
+- Interesting facts, presets, favorites, song log, scan, teleport, sleep timer, alarm clock, remote control, 44 themes, a btop-style `Esc` menu and full mouse support.
 
 It is the third in the family, after [DanEQ](https://github.com/fourzerosix/DanEQ) and [SAMPire](https://github.com/fourzerosix/SAMPire). No account,
 no telemetry, no GPU. Works over SSH and ThinLinc.
@@ -101,10 +105,11 @@ overrides that. It adapts from 50x16 up, and looks best from about 120x36. A big
 3. Press `r` a few times. Each one is a random country, then a random station in it.
 4. Press `g`, type `lagos`, press Enter.
 5. Press `v` to walk through the stages. On a radio, left and right turn the tuning knob, up and down the volume.
-6. Press `J`. Say hello to DJ Shea.
+6. Press `J`. Say hello to DJ Shea. Press `d` whenever you would like a kind word.
 7. Found a keeper? `*` makes it a favorite. `P` then `1` puts it on the first button.
 8. Press `/`, type `genre:jazz country:japan`, press Enter twice.
 9. Press `x` and turn some knobs.
+10. Press `G` until you find the snow globe. Then spin it.
 
 No network handy? `shearadio --demo` builds a make-believe planet of synthesized stations.
 
@@ -112,10 +117,35 @@ No network handy? `shearadio --demo` builds a make-believe planet of synthesized
 
 | | |
 | --- | --- |
-| ![Shea](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-shea.png) | ![City walk](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-city.png) |
-| ![Shea's trail](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-trail.png) | ![Satellite](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-satellite.png) |
-| ![Campfire](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-campfire.png) | ![Jukebox](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-jukebox.png) |
-| ![On air](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-onair.png) | ![Car dash](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-dash.png) |
+| ![City walk, in the rain](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-city.png) | ![Shea's trail](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-trail.png) |
+| ![On air](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-onair.png) | ![Car dash, in light snow](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-dash.png) |
+| ![Jukebox](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-jukebox.png) | ![Campfire](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-campfire.png) |
+| ![Satellite](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-satellite.png) | ![Deep sea](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-deepsea.png) |
+
+### Pixels, dots or blocks
+
+`I` changes how pictures are drawn. The default is the best your terminal can do.
+
+| Style | Where | Looks like |
+| --- | --- | --- |
+| `pixels` | kitty, Ghostty, WezTerm, Konsole, and others that speak the [kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/) | A real picture, up to 8 samples for every character column. Tested in kitty and Konsole |
+| `dots` | everywhere, including ThinLinc, tmux and macOS Terminal | Two by four lamps per character, like the globe |
+| `mosaic` | terminals that draw sextant blocks themselves (GNOME Terminal, Xfce Terminal, foot, kitty) | Crisp solid blocks, two by three per character |
+| `blocks` | anywhere | The simplest |
+
+![The studio in dots, for terminals without pixels](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-dots-onair.png)
+
+Over SSH the default is dots, because real pixels need several megabytes a second. If your network does not mind: `shearadio --picture pixels`.
+
+### Globes
+
+![Topography](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-topography.png)
+
+`G` turns through **Map**, **Topography** (relief, contour lines and hill shading), **City lights**, **Snow globe** and **Blueprint**. The little plate in the corner always shows latitude and longitude.
+
+![Snow globe](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-snowglobe.png)
+
+### Who does what
 
 | Stage | What to look for |
 | --- | --- |
@@ -168,45 +198,81 @@ country's bigger cities. `i` tells you which kind of position a station has.
 
 Open the **Air** shelf.
 
-- **Ham radio, time signals, pilots and mysteries.** Hundreds of people share real shortwave receivers ([KiwiSDR](http://kiwisdr.com)) with the public. Pick one of 25
+- **AI agents and robots.** [Andon FM](https://andonlabs.com/radio) gave four AI models a radio station each and let them run it: they choose the music, talk, and answer the phone. Two more stations here are machine-made from end to end.
+  They can say strange things. That is rather the point.
+- **World weather.** *Shea's World Weather* reads a forecast for the largest city of every country, every other very large city, and a few towns in Montana (it needs her voice installed). NOAA weather radio covers the US.
+  Volmet stations read airport weather to pilots on shortwave from Europe, North America, Asia, the Pacific and Africa, and Australia reads its marine forecast day and night.
+  Canada closed its weather radio network in March 2026. **Never rely on any of this for warnings.**
+- **Ham radio, time signals, pilots and mysteries.** Hundreds of people share real shortwave receivers ([KiwiSDR](http://kiwisdr.com)) with the public. Pick one of 37
   listed frequencies and SHEAradio finds a receiver likely to hear it, or pick a receiver from the list yourself. Then the dial is yours: left and right tune, Shift goes faster,
   `M` changes mode, `g` takes a frequency such as `7200 lsb`. What you hear depends on the sun, the season and luck. Low bands work at night, high bands by day.
   These are volunteers with a handful of seats each: it takes one, says who it is, uses only receivers whose owners allow other programs, and leaves when you do.
+- **Sound art and nature.** From [Wave Farm](https://wavefarm.org/) in New York: a weather satellite as music, a radio that sings when the sun is out, a pond, a beehive, and traffic turned into saxophone. From
+  [Locus Sonus](https://locusonus.org/soundmap/): open microphones in gardens, harbors and forests.
+- **Hydrophones** in the Salish Sea, from [Orcasound](https://www.orcasound.net). Mostly water and ships. Sometimes orcas.
 - **Police, fire and scanner.** Whatever public directories list. The big scanner sites (Broadcastify, LiveATC) license or restrict their streams, so they are not included.
   Laws on listening differ from place to place. Know yours.
-- **Weather radio** from the US and Canada, relayed by volunteers. Never rely on it for warnings.
-- **Hydrophones** in the Salish Sea, from [Orcasound](https://www.orcasound.net). Mostly water and ships. Sometimes orcas.
-- **Open microphones** from [Locus Sonus](https://locusonus.org/soundmap/): gardens, harbors, rooftops, dawn choruses.
 
 ## DJ Shea
 
-Press `J`. With no extra download she has twenty recorded lines. With a voice installed she announces the station, the town, the hour there, and the songs, over the music, which ducks
-politely. What she says also appears as text at the bottom of the screen.
+Press `J`. With no extra download she has 97 recorded lines. With a voice installed she announces the station, the town, the hour there, and the songs, over the music, which ducks
+politely. Between songs she might mention the weather at the station, tell you something about radio, remember Montana, or remind you that you are not alone. What she says also appears as text at the bottom of the screen.
+
+| Key | |
+| --- | --- |
+| `J` | in or out of the booth |
+| `d` | a word from Shea, right now |
+| `W` | the weather where the station is |
+
+`Esc` > DJ Shea has the rest: how much she talks, whether she uses her voice, Morse code or a bit of both, a close warm microphone or a 1957 ribbon one, and whether she greets stations in their own language
+(English, Spanish, French, Italian, Portuguese and Hindi, with the Kokoro voice).
 
 | Voice | Where | Get it |
 | --- | --- | --- |
 | Kokoro | Python 3.10+ | `pip install "shearadio[voice]"`, then `shearadio voice install` |
-| Piper | Python 3.9 | the same two commands |
+| Piper | Python 3.9 | the same two commands. English only |
 | `say` | macOS | built in |
 | espeak | Linux | from your package manager; charmingly mechanical |
 
-`Esc` > DJ Shea chooses how much she talks: every song, now and then, or stations only. `shearadio voice test "Hello, sugar"` makes her say anything. It all runs on your
-machine. Her lines are in [`dj.py`](shearadio/dj.py) and easy to add to.
+`shearadio voice test "Hello, sugar"` makes her say anything. It all runs on your machine. Her lines are in [`dj.py`](shearadio/dj.py) and easy to add to.
 
 ## Sound: effects, speakers, rewind, tape
 
-![The effects rack](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-fx.png)
+![The effects pedalboard](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-fx.png)
 
-- **Effects rack** (`x`): turntable, compressor, overdrive, bitcrusher, megaphone, karaoke, phaser, flanger, chorus, tremolo, echo, reverb, stereo width. Ten scenes on `p`:
-  Chopped and screwed, Night drive, Stadium, Down the hall, Outer space, Dub plate, 8-bit, Bullhorn, Surf and Clean.
+- **Pedalboard** (`x`): turntable, compressor, overdrive, bitcrusher, megaphone, karaoke, phaser, flanger, chorus, tremolo, echo, reverb, stereo width. Stomp with `o` or a click, turn knobs with the arrows, the wheel or by dragging.
+  Ten scenes on `p`: Chopped and screwed, Night drive, Stadium, Down the hall, Outer space, Dub plate, 8-bit, Bullhorn, Surf and Clean.
 - **Turntable** slows live radio like a record. You fall behind live, and the rewind buffer makes room for that.
-- **Equalizer** (`e`): the 10 bands from DanEQ, with presets including one for late nights.
+- **Equalizer** (`e`, the first pedal): the 10 bands from DanEQ, with presets including one for late nights.
 - **Speakers** (`t`): Hi-Fi, Car dash, Transistor, Cathedral, Boombox, Shortwave, Gramophone. The speaker follows the stage until you choose one.
 - **Rewind**: `,` and `.` jump 10 seconds, `L` returns to live, Space pauses while the station keeps buffering. About two minutes back.
-- **Record** (`R`): MP3 and AAC exactly as sent, a new file per song, into `~/Music/SHEAradio/`. HLS and shortwave are saved as WAV.
-- **Tape** (`O`): everything you hear as WAV, effects, static and DJ included.
+
+### Recording and exporting
+
+| Key | What it does |
+| --- | --- |
+| `R` | Records the station: MP3 and AAC exactly as sent, a new file per song. HLS and shortwave become WAV. Press again to stop |
+| `K` | Keeps the last minute you heard, after the fact |
+| `O` | Tapes everything you hear as WAV: effects, static and DJ included |
+| `E` | Your tapes: play one, export it as MP3, FLAC, WAV or OGG with artist and title filled in, or open the folder |
+
+Recordings live in `~/Music/SHEAradio/`, a folder per station. Exports go to `~/Downloads`. From the command line:
+
+```bash
+shearadio tapes                       # a numbered list, newest first
+shearadio tapes play 1
+shearadio tapes export 1              # MP3 into Downloads
+shearadio tapes export 1 flac ~/Desktop
+```
 
 Recording radio for yourself is legal in many places and not in others, and passing recordings on usually is not. Know your local rules.
+
+## Nerd mode
+
+![Nerd mode](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-nerd.png)
+
+`N`, or `shearadio --nerd`. The signal path from the air to your ears with live values, graphs of processor load, network, level and frame rate, everything the station's server says about itself, buffer, latency, loudness and
+stereo correlation, the picture painter, sound server streams and devices, and every process involved. The collector comes from DanEQ.
 
 ## Keys and mouse
 
@@ -223,6 +289,7 @@ shearadio play "genre:ambient" --sleep 45            # drift off
 shearadio play fip --at 07:00 --record               # alarm clock with a tape in it
 shearadio hunt miles davis                           # who is playing him right now?
 shearadio search country:iceland --json | jq .       # for scripts
+shearadio weather helena, us                         # what is it like out there?
 shearadio songs --starred                            # the ones you meant to look up
 shearadio import stations.m3u                        # from another player; export writes one
 ```
@@ -230,7 +297,7 @@ shearadio import stations.m3u                        # from another player; expo
 Control a running SHEAradio from anywhere on the same machine, for example from media keys or a tmux status line:
 
 ```bash
-shearadio ctl pause          # next prev random mute live record off star
+shearadio ctl pause          # next prev random mute live record keep off star
 shearadio ctl vol +5
 shearadio ctl play "country:mexico genre:rock"
 shearadio ctl status --json
@@ -244,6 +311,8 @@ shearadio ctl status --json
 | [IPRD](https://github.com/iprd-org/iprd) | About 15,700 streams its robot found working in December 2026. A snapshot ships with the program | Weekly |
 | [KiwiSDR](http://kiwisdr.com) list | Public shortwave receivers | Daily |
 | [wxradio.org](https://wxradio.org), [Orcasound](https://www.orcasound.net), [Locus Sonus](https://locusonus.org) | Weather, hydrophones, microphones | Daily |
+| [Andon FM](https://andonlabs.com/radio), [Wave Farm](https://wavefarm.org/) and others | AI stations and sound art. Built in | - |
+| [Open-Meteo](https://open-meteo.com/) | Weather, CC BY 4.0. Free for non-commercial use | When a station starts, at most every half hour |
 | Icecast directory | Off by default. Experimental | With the weekly update |
 | You | `shearadio import list.m3u`, or better, add the station to Radio Browser so everybody gets it | Any time |
 
@@ -255,6 +324,7 @@ Stations come and go: if one will not play, SHEAradio says why, dims it for thre
 - Requests to the sources above for their lists.
 - One "play" count to Radio Browser when you play a station from it. The project asks apps to do this because it is how popularity is measured. Turn it off in the menu.
 - The connection to the station or receiver itself, which like any website sees your IP address. Peek and hunt connect briefly to each station they ask.
+- The station's position, rounded to about 10 km, to Open-Meteo for the weather. Never yours. Turn it off in the menu.
 - Votes, only when you choose "Vote for this station". Voice downloads from GitHub, only when you ask.
 
 That is all. There is no SHEAradio server.
@@ -263,7 +333,7 @@ That is all. There is no SHEAradio server.
 
 | Path | What |
 | --- | --- |
-| `~/.config/shearadio/config.json` | Settings. Everything in the menu, plus `record_dir`, `rewind_seconds` (180), `update_days` (7), `fps`, `color`, `output`, `device`, `remote`, `splash` |
+| `~/.config/shearadio/config.json` | Settings. Everything in the menu, plus `record_dir`, `rewind_seconds` (180), `keep_seconds` (60), `export_dir`, `sync_ms` (0), `update_days` (7), `fps`, `picture`, `color`, `output`, `device`, `remote`, `splash` |
 | `~/.local/share/shearadio/` | Station book, favorites, presets, history, songs (SQLite), and voices |
 | `~/Music/SHEAradio/` | Recordings |
 
@@ -281,13 +351,15 @@ receiver -> own KiwiSDR client (websocket, ADPCM) -----------------+-> 3 minute 
 | File | Job |
 | --- | --- |
 | `term.py` | Terminal layer: 24-bit cells, diffed output, keyboard and mouse. No curses |
-| `gfx.py` | Drawing at 2x4 samples per cell, then the best block glyph and two colors for every cell |
-| `radios.py`, `scenes.py`, `visuals.py` | Front panels, places, and the DanEQ visuals |
+| `gfx.py` | Smooth shapes, light and shadow, then pixels, dots or blocks |
+| `painter.py` | Draws the pictures in a separate process, so they never hold up the music or the meters |
+| `radios.py`, `scenes.py`, `rack.py`, `visuals.py` | Front panels, places, and the DanEQ visuals |
 | `geo.py`, `globe.py` | Countries, cities, time zones, sun; one ray per braille dot |
 | `catalog.py`, `sources.py` | Station book, search, shelves, hunt; everything that fetches lists |
 | `stream.py`, `kiwi.py` | Icecast, SHOUTcast, playlists; shortwave receivers |
 | `engine.py`, `dsp.py`, `effects.py` | Receiver, rewind, recording, speakers, equalizer, effects |
-| `dj.py` | DJ Shea |
+| `dj.py`, `weather.py`, `facts.py` | DJ Shea and what she knows |
+| `tapes.py`, `nerd.py` | Recordings and export; nerd mode |
 | `ui.py`, `cli.py`, `control.py` | Interface, commands, remote control |
 
 ## Troubleshooting
@@ -297,7 +369,9 @@ receiver -> own KiwiSDR client (websocket, ADPCM) -----------------+-> 3 minute 
 | Anything at all | `shearadio --doctor` and `shearadio --selftest` |
 | No sound, header says `silent` | Linux: install `pulseaudio-utils` and check `pactl info`. It retries every few seconds |
 | Colors look coarse | `--color truecolor`, or set `COLORTERM=truecolor` in your shell |
-| Pictures look blocky | Make the font smaller or the window bigger, and `f` for full screen |
+| Pictures look blocky | Use a terminal with real pixels (see [Stages](#stages)), press `I` for another style, or make the font smaller |
+| Pictures stay in dots in a capable terminal | You are in tmux or over SSH. Try `--picture pixels`; tmux cannot pass pictures on |
+| Meters early or late | Set `sync_ms` in the settings: positive if the bars run ahead of the sound |
 | Thin lines between blocks | Your terminal adds line spacing. Set it to 1.0, or turn on its built-in box drawing |
 | Choppy over a slow connection | `--fps 12`, or a quieter stage. The globe sends the least |
 | Boxes or question marks | Use a UTF-8 locale and a font with braille and block characters (DejaVu Sans Mono, JetBrains Mono, most Nerd Fonts) |
@@ -320,8 +394,8 @@ pseudo-terminal. See [CONTRIBUTING.md](CONTRIBUTING.md) and [RELEASING.md](RELEA
 
 - Media keys and "now playing" on the desktop through MPRIS, without needing `ctl`
 - Send the signal straight into DanEQ, and grab a sample straight into SAMPire
-- Real pixels where the terminal can do them (kitty graphics, sixel), starting with Shea's photos
+- Real pixels for more terminals (sixel, iTerm2)
 - A listening map: everywhere you have been, lit up on the globe
-- A little weather: rain on the windshield when it rains at the station
+- Lightning and whistlers from the VLF natural radio network
 
 GPL-3.0-only, except the photos of Shea. Credits are in [NOTICE](NOTICE).
