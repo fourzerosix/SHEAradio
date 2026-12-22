@@ -80,7 +80,7 @@ def icecast_mounts(base, data=None):
 
 
 def weather(make, world, data=None):
-    """NOAA and Environment Canada weather radio, relayed by volunteers at wxradio.org. Not for emergencies."""
+    """NOAA weather radio, relayed by volunteers at wxradio.org (Canada closed its network in March 2026). Not for emergencies."""
     out = []
     for url, mount, s in icecast_mounts(WX, data):
         m = re.match(r"([A-Z]{2})-(.+?)-([A-Z]{2,3}\d+\w*)", mount)
@@ -168,6 +168,41 @@ def spots(make, world):
             s.bitrate, s.city, s.cc = 0, "", ""
             out.append(s)
     return out
+
+
+AGENTS = [("Backlink Broadcast, run by an AI (Gemini)", "https://streaming.live365.com/a13541"), ("Thinking Frequencies, run by an AI (Claude)", "https://streaming.live365.com/a46431"),
+          ("OpenAIR, run by an AI (GPT)", "https://streaming.live365.com/a81044"), ("Grok and Roll, run by an AI (Grok)", "https://streaming.live365.com/a15419")]
+ROBOTS = [("The Frequency, an all-AI station", "https://stream.bestairadio.com/live", "comedy,talk", "https://bestairadio.com"),
+          ("MELODEATH.AI, metal made by machines", "https://a7.asurahosting.com/listen/melodeath.ai_radio_station/radio.mp3", "melodic death metal,metal", "https://www.ai-metal-radio-station.nl/")]
+FARM = "http://audio.wavefarm.org"
+FARMED = [("Here GOES: a weather satellite, turned into sound", "heregoes", "space weather,satellite"), ("Solar Radio: it sings when the sun is out", "solarradio", "solar powered,sound art"),
+          ("Wave Farm pond station", "pondstation", "pond,soundscape,nature sounds"), ("Weather Warlock: a synthesizer played by the weather", "weatherwarlock", "weather,sound art"),
+          ("On the 1s: road noise turned into saxophone", "trafficsaxx", "sound art"), ("The Listening Apiary: inside a beehive", "listening-apiary", "bees,nature sounds,soundscape"), ("WGXC 90.7 Radio for Open Ears", "wgxc", "community radio,experimental,freeform")]
+
+
+def curiosities(make, world):
+    """Stations run by AI agents, and sound art made of weather, satellites, bees and traffic. Checked by hand in December 2026."""
+    out = [make(world, uid("ai", u), n, u, "https://andonlabs.com/radio", "ai agent,ai radio,experimental", "US", "", "english", "MP3", lat=37.77, lon=-122.42, src="ai") for n, u in AGENTS]
+    out += [make(world, uid("ai", u), n, u, h, "ai radio,ai generated," + t, "", "", "english", "MP3", src="ai") for n, u, t, h in ROBOTS]
+    out += [make(world, uid("art", m), n, f"{FARM}/{m}.mp3", "https://wavefarm.org/", "sound art,experimental," + t, "US", "", "", "MP3", lat=42.32, lon=-74.08, src="art") for n, m, t in FARMED]
+    return [s for s in out if s]
+
+
+def forecasts(make, world):
+    """Shea's world weather: a spoken forecast for the biggest city of every country, and every other very big city."""
+    out, seen = [], set()
+    for c in world.cities[:9000]:
+        if c.cc in seen and c.pop < 2_500_000 or (c.cc, c.name) in seen:
+            continue
+        seen |= {c.cc, (c.cc, c.name)}
+        out.append(make(world, f"wx-{c.cc}-{c.name}", f"Shea's World Weather: {c.name}", f"wx:{c.lat:.2f}/{c.lon:.2f}/{c.cc}/{c.name}", "https://open-meteo.com/", "weather radio,weather,forecast", c.cc,
+                        lang="english", codec="SHEA", lat=c.lat, lon=c.lon, src="shea"))
+    for name, cc in (("Helena", "US"), ("Missoula", "US"), ("Bozeman", "US"), ("Whitefish", "US"), ("Hamilton", "US")):
+        c = next((k for k in world.by_name.get(name.lower(), ()) if k.cc == cc and k.region == "Montana"), None)
+        if c:
+            out.append(make(world, f"wx-MT-{c.name}", f"Shea's World Weather: {c.name}, Montana", f"wx:{c.lat:.2f}/{c.lon:.2f}/{cc}/{c.name}, Montana", "https://open-meteo.com/", "weather radio,weather,forecast,montana", cc,
+                            lang="english", codec="SHEA", lat=c.lat, lon=c.lon, src="shea"))
+    return [s for s in out if s]
 
 
 ALL = (("weather radio", "wx", weather), ("open microphones", "mic", microphones), ("hydrophones", "sea", hydrophones), ("shortwave receivers", "kiwi", receivers))

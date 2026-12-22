@@ -37,6 +37,7 @@ class RCtx:
     pop = 0
     stereo = None
     avg = None
+    sky, temp = -1, ""               # WMO weather code at the station, and words for it
     talking = 0.0                    # the DJ's voice level right now
     tuned = None                     # (kHz, mode, dBm) when a real receiver is on
 
@@ -55,6 +56,13 @@ class RCtx:
             return
         s = fit(s, self.w - k, pad=False) if n > self.w - k else s
         self.scr.put(self.y + r, self.x + k, s, color | (BOLD if bold else 0))
+        if self.scr.image is not None:                                  # over real pixels: quiet the picture down where it would fight the words
+            y0, x0, _, _, a = self.scr.image
+            q, r0, k0 = SS, self.y + r - y0, self.x + k - x0
+            t = a[r0 * 2 * q:(r0 + 1) * 2 * q, max(k0 * q - q // 2, 0):(k0 + text_width(s)) * q + q // 2]
+            ink = float(C(color) @ np.array([.3, .59, .11]))
+            if t.size and abs(ink - float(t.mean())) < 135:
+                t[:] = (t * (0.38 if ink > 128 else 0.55) + (0 if ink > 128 else 110)).astype(np.uint8)
         if self.avg is not None:
             a = self.avg[r, k:k + text_width(s)]
             self.scr.bg[self.y + r, self.x + k:self.x + k + len(a)] = a
@@ -135,6 +143,7 @@ class Dash(Radio):
         p = self.cached(cx, self.panel, self.paint % len(self.PAINT))
         self.road(p, cx, top)
         self.radio(p, cx, rad)
+        p.finish()
         cx.avg = p.show(cx.scr, cx.y, cx.x)
         self.words(cx, rad)
 
@@ -188,6 +197,8 @@ class Dash(Radio):
         if lit < 0.5:                                                           # headlights
             beam = np.clip(1 - X / (half * 1.5 + 1), 0, 1) * np.clip(d / (top - hz), 0, 1)
             sl += beam[..., None] * C((120, 112, 84)) * 0.9
+        from .scenes import outside
+        outside(p, cx, 0, 0, w, top - 2)
         p.line(w * 0.03, top, w * 0.10, 0, (30, 30, 34), 2.5)                    # windshield pillars
         p.line(w * 0.97, top, w * 0.90, 0, (30, 30, 34), 2.5)
         self.hz, self.lit = hz, lit
@@ -370,6 +381,7 @@ class Cathedral(Radio):
             x = c + self.W * off
             p.knob(x, ky, kr * (1.25 if off == 0 else 1), ang, (132, 72, 34), (40, 18, 8), (250, 214, 140))
             cx.click(x - kr, ky - kr, x + kr, ky + kr, act)
+        p.finish()
         cx.avg = p.show(cx.scr, cx.y, cx.x)
         ink = rgb(74, 34, 12)
         for i, f in enumerate(("55", "70", "90", "120", "160")):
@@ -499,6 +511,7 @@ class Boombox(Radio):
             p.rect(bx + 0.4, ky0, bx + (b - a) / n - 0.4, ky1, (72, 74, 84) if i else (190, 50, 46), (30, 30, 38) if i else (100, 20, 20), r=0.8)
             cx.click(bx, ky0, bx + (b - a) / n, ky1, ("record", "pause", "rewind", "live", "scan", "random")[i])
         self.keys = [(a + (b - a) * (i + 0.5) / n, (ky0 + ky1) / 2) for i in range(n)]
+        p.finish()
         cx.avg = p.show(cx.scr, cx.y, cx.x)
         wd = int(b - a - 9)
         cx.text(m, t0 + 2, fit(cx.name if cx.on else "insert station", wd, pad=False), rgb(40, 34, 60), center=True, bold=True)
@@ -580,6 +593,7 @@ class Shortwave(Radio):
             p.knob(w * f, ky, kr, ang, (60, 62, 64), (14, 14, 16), (240, 240, 230), ridges=16)
             cx.click(w * f - kr, ky - kr, w * f + kr, ky + kr, act)
         cx.click(x0, y0, x1, y1, "band")
+        p.finish()
         cx.avg = p.show(cx.scr, cx.y, cx.x)
         ink = c0.curve if cx.on else c0.dim
         cx.text(end + 1, d - 4, "MHz", ink, bold=True)
@@ -712,6 +726,7 @@ class Lab(Radio):
                 for a_, b_, c_, d_, wd in bolt[1]:
                     p.line(a_, b_, c_, d_, (236, 232, 255), wd, min(f * 1.4, 1))
         self.bolts = keep
+        p.finish()
         cx.avg = p.show(cx.scr, cx.y, cx.x)
         cx.text((a + b) / 2, y0 + rh * 0.42, fit(cx.freq if cx.on else "- - -", int(b - a), pad=False), rgb(24, 50, 20), center=True, bold=True)
         cx.text(w / 2, h * 0.86, fit(cx.name if cx.on else "coils charged, dial ready", int(w * 0.5), pad=False), rgb(200, 255, 170), center=True, bold=True)

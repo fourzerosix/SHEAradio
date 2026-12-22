@@ -6,10 +6,12 @@ xterm-style terminal, and falls back to 256 colors where truecolor is missing.
 """
 from __future__ import annotations
 
+import base64
 import os
 import re
 import select
 import signal
+import struct
 import sys
 import time
 import unicodedata
@@ -30,6 +32,14 @@ CONT = 0                                             # second half of a double-w
 _clusters = [""]
 _cluster_ids = {}
 CLUSTER0 = 0x110000
+
+
+def cluster(txt: str) -> int:
+    """Number of a character that takes several code points."""
+    if txt not in _cluster_ids:
+        _cluster_ids[txt] = len(_clusters)
+        _clusters.append(txt)
+    return _cluster_ids[txt]
 
 
 def rgb(r, g=None, b=None) -> int:
@@ -112,6 +122,7 @@ class Screen:
     """The cell buffer. put() is the only way text gets in; flush() returns the bytes that changed."""
 
     def __init__(self, w: int, h: int, color: str = "truecolor"):
+        self.image = None                                       # real pixels, when the terminal can show them
         self.color = color
         self.resize(w, h)
 
@@ -159,10 +170,7 @@ class Screen:
                     base = cells[i]
                     txt = (_clusters[base - CLUSTER0] if base >= CLUSTER0 else chr(base)) + c
                     if len(txt) <= 6:
-                        if txt not in _cluster_ids:
-                            _cluster_ids[txt] = len(_clusters)
-                            _clusters.append(txt)
-                        cells[i] = CLUSTER0 + _cluster_ids[txt]
+                        cells[i] = CLUSTER0 + cluster(txt)
                 continue
             cells.append(ord(c))
             if cw == 2:
@@ -390,7 +398,18 @@ class Terminal:
         self.mouse = mouse
         self.parser = Parser()
         self.closed = False
+        self.graphics = ""                                   # how pictures can travel: file, direct or not at all
+        self.shown, self.pic = [], None
         self.screen = Screen(*self.size(), detect_color(color))
+
+    def cell(self) -> int:
+        """Samples per pixel that make sense for real pictures: about one per dot of the screen."""
+        try:
+            import fcntl
+            rows, cols, px, py = struct.unpack("HHHH", fcntl.ioctl(self.fd_out, termios.TIOCGWINSZ, b"\0" * 8))
+            return max(4, min(int(px / cols) // 2 * 2, 8)) if px and cols else 6
+        except (OSError, ImportError):
+            return 6
 
     def size(self):
         try:
@@ -403,16 +422,64 @@ class Terminal:
         self.saved = termios.tcgetattr(self.fd_in)
         tty.setraw(self.fd_in)
         self.write(self.ON + (self.MOUSE_ON if self.mouse else ""))
+        self.graphics = self._ask()
         for s in (signal.SIGTERM, signal.SIGHUP):
             signal.signal(s, self._die)
         return self
+
+    def _ask(self) -> str:
+        """Can this terminal show real pixels? Ask it, and give up as soon as it answers anything else."""
+        if os.environ.get("TMUX") or os.environ.get("STY") or os.environ.get("TERM", "").startswith(("screen", "tmux", "linux")):
+            return ""
+        from .painter import shared
+        name = os.path.join(shared(), f"shearadio-tty-graphics-protocol-{os.getpid()}-ask")
+        try:
+            with open(name, "wb") as f:
+                f.write(b"\0\0\0")
+            q = base64.standard_b64encode(name.encode()).decode()
+            self.write(f"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b_Gi=32,s=1,v=1,a=q,t=t,f=24;{q}\x1b\\\x1b[c")
+            got, end = b"", time.monotonic() + 1.0
+            while time.monotonic() < end and not re.search(rb"\x1b\[\?[\d;]*c", got):
+                if select.select([self.fd_in], [], [], 0.05)[0]:
+                    got += os.read(self.fd_in, 4096)
+        except OSError:
+            return ""
+        finally:
+            try:
+                os.unlink(name)
+            except OSError:
+                pass
+        rest = re.sub(rb"\x1b_G.*?\x1b\\|\x1b\[\?[\d;]*c", b"", got, flags=re.S)
+        if rest:
+            self.parser.feed(rest)                              # somebody was already typing
+        ok = [re.search(rb"\x1b_G[^;]*i=" + i + rb"[^;]*;OK", got) for i in (b"32", b"31")]
+        return "file" if ok[0] else "direct" if ok[1] else ""
+
+    def picture(self, pic):
+        """Show a finished picture (escape sequence, id, row, column) under the text, or None for no picture."""
+        self.pic = pic
+
+    def _pictures(self) -> str:
+        if self.pic is None:
+            out = "".join(f"\x1b_Ga=d,d=I,i={i},q=2\x1b\\" for i in self.shown)
+            self.shown = []
+            return out
+        seq, ident, y, x = self.pic
+        if self.shown == [ident] and seq is self._last:
+            return ""
+        old = [i for i in self.shown if i != ident]
+        self.shown, self._last = [ident], seq
+        return f"\x1b[{y + 1};{x + 1}H{seq}" + "".join(f"\x1b_Ga=d,d=I,i={i},q=2\x1b\\" for i in old)
+
+    _last = None
 
     def _die(self, *_):
         raise SystemExit(0)
 
     def __exit__(self, *_):
         try:
-            self.write(self.MOUSE_OFF + self.OFF)
+            self.pic = None
+            self.write(self._pictures() + self.MOUSE_OFF + self.OFF)
             termios.tcsetattr(self.fd_in, termios.TCSADRAIN, self.saved)
         except (OSError, termios.error):
             pass
@@ -430,11 +497,12 @@ class Terminal:
         if (w, h) != (self.screen.w, self.screen.h):
             self.screen.resize(w, h)
             self.write("\x1b[0m\x1b[2J")
+            self._last = None
             return True
         return False
 
     def draw(self) -> int:
-        s = self.screen.flush()
+        s = self.screen.flush() + self._pictures()
         if s:
             self.write("\x1b[?2026h" + s + "\x1b[?2026l")
         return len(s)

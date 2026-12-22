@@ -9,6 +9,7 @@ import re
 import sys
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from . import __version__, config
 
@@ -22,9 +23,13 @@ EPILOG = """commands (all work without the full-screen interface):
   songs [--starred]      every song title you have heard, newest first
   hunt WORDS...          ask 400 stations what they are playing right now, list the ones that match
   voice [install|test]   DJ Shea's voice: what is installed, fetch it, or hear it
+  tapes                  list your recordings (play one with: tapes play 1)
+  tapes export N [mp3|flac|wav|ogg] [FOLDER]
+                         save a copy anybody can open; default mp3, into Downloads
+  weather PLACE...       the weather there, now
   import FILE            add stations from an .m3u, .pls or .xspf file to your favorites
   export FILE            write your favorites as an .m3u playlist
-  ctl COMMAND            control a running SHEAradio: pause next prev random mute live record off
+  ctl COMMAND            control a running SHEAradio: pause next prev random mute live record keep off
                          vol +5 | vol 40 | play WORDS | preset 3 | star | status
 
 search words: plain words match name, tags, country, city and language. Fields:
@@ -43,7 +48,10 @@ def parser():
     p.add_argument("--theme", help="color theme (shearadio --list-themes)")
     p.add_argument("--list-themes", action="store_true")
     p.add_argument("--color", choices=("auto", "truecolor", "256"), help="force the color depth (default: auto)")
-    p.add_argument("--fps", type=int, help="frames per second, 5-60 (default 30; try 12 on a slow link)")
+    p.add_argument("--fps", type=int, help="frames per second, 5-60 (default 40; try 12 on a slow link)")
+    p.add_argument("--picture", choices=("auto", "pixels", "dots", "mosaic", "blocks"), help="how to draw pictures (default: real pixels if the terminal can, else dots)")
+    p.add_argument("--globe", help="globe style: map, topography, 'city lights', 'snow globe', blueprint")
+    p.add_argument("--nerd", action="store_true", help="start in nerd mode")
     p.add_argument("--no-mouse", action="store_true")
     p.add_argument("--output", default=None, choices=("auto", "pulse", "pipewire", "alsa", "portaudio", "none"), help="sound output")
     p.add_argument("--device", help="output device name")
@@ -116,6 +124,9 @@ def headless(args, station, backups) -> int:
     e.static_on = bool(cfg.get("static", True)) and sys.stdout.isatty()
     if args.speaker:
         e.chain.set_speaker(speaker(args.speaker))
+    if station.url.startswith("wx:"):
+        from .dj import DJ
+        e.speak = DJ(lambda x: None).render
     e.on_title = lambda t: print(f"  {datetime.now():%H:%M}  {t}", flush=True) if t else None
     e.start()
     rest = [s for s in backups if s is not station]
@@ -131,6 +142,8 @@ def headless(args, station, backups) -> int:
                 print(f"no sound output: {e.sink_error}", file=sys.stderr)
             if args.record and not e.rec and e.status == "playing":
                 print("  recording to", e.start_recording(config.record_dir(cfg), cfg.get("split_songs", True)))
+            if e.status == "off" and station.url.startswith("file:"):
+                break
             if e.status == "failed":
                 print(f"  {station.name}: {e.error}", file=sys.stderr)
                 if not rest:
@@ -142,6 +155,32 @@ def headless(args, station, backups) -> int:
         print()
     finally:
         e.shutdown()
+    return 0
+
+
+def tape_shelf(words, args, p) -> int:
+    from . import tapes
+    cfg = config.load()
+    rows = tapes.shelf(config.record_dir(cfg))
+    if not words:
+        for i, t in enumerate(rows[: args.limit], 1):
+            print(f"{i:>4}  {datetime.fromtimestamp(t.at):%Y-%m-%d %H:%M}  {t.size / 1e6:>7.1f} MB  {t.path.suffix[1:]:<5} {t.title}   ({t.station})")
+        if not rows:
+            print(f"no recordings in {config.record_dir(cfg)}", file=sys.stderr)
+        return 0 if rows else 1
+    if words[0] not in ("export", "play") or len(words) < 2 or not words[1].isdigit() or not 0 < int(words[1]) <= len(rows):
+        p.error("try: tapes | tapes play 1 | tapes export 1 mp3 ~/Desktop")
+    t = rows[int(words[1]) - 1]
+    if words[0] == "play":
+        from .geo import World  # noqa: F401 - keeps start-up errors in one place
+        s = type("S", (), {"name": t.title, "url": f"file:{t.path}", "quality": t.path.suffix[1:]})()
+        return headless(args, s, [])
+    try:
+        out = tapes.export(t, words[2].lower().lstrip(".") if len(words) > 2 else "mp3", Path(os.path.expanduser(words[3])) if len(words) > 3 else tapes.export_dir(cfg))
+    except (OSError, ValueError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(out)
     return 0
 
 
@@ -167,8 +206,8 @@ def voice(words, args) -> int:
         from .audio import open_sink
         d = dj.DJ(lambda x: None)
         name = d.warm()
-        text = " ".join(words[1:]) or "Good evening, darlings. This is Shea Radio, and the whole world is on the air tonight."
-        x = dj.broadcast(*d.voice(text.replace("Shea", "Shay"))) if name else dj.DJ._load("hello1")
+        text = " ".join(words[1:]) or "Good evening, darling. This is Shea Radio, and the whole world is on the air tonight."
+        x = d.render(text) if name else dj.DJ._load("hello1")
         if x is None:
             print("no voice and no ffmpeg", file=sys.stderr)
             return 1
@@ -219,16 +258,30 @@ def main(argv=None) -> int:
         if words[0] == "status":
             print(json.dumps(st, ensure_ascii=False) if args.json else f"{st.get('status')}: {st.get('station')}  {st.get('title')}".strip())
         return 0
-    known = ("voice", "hunt", "play", "search", "random", "update", "countries", "genres", "favorites", "songs", "import", "export")
+    known = ("voice", "tapes", "weather", "hunt", "play", "search", "random", "update", "countries", "genres", "favorites", "songs", "import", "export")
     if cmd and cmd not in known:
         p.error(f"unknown command '{cmd}' (try: {', '.join(known)}, ctl)")
 
     if cmd == "voice":
         return voice(words, args)
+    if cmd == "tapes":
+        return tape_shelf(words, args, p)
     from .audio import NO_FFMPEG, find_ffmpeg
     from .catalog import Catalog
     from .geo import World
     world = World()
+    if cmd == "weather":
+        from .weather import Desk
+        at = world.find_place(" ".join(words)) if words else None
+        if not at:
+            p.error("weather where? e.g. shearadio weather helena, us")
+        try:
+            r = Desk.fetch(at[1], at[2], world.country_at(at[1], at[2]))
+        except (OSError, ValueError, KeyError) as e:
+            print(f"no report: {e}", file=sys.stderr)
+            return 1
+        print(f"{at[0]}: {r.short}, feels like {r.deg(r.feels)}, wind {r.wind:.0f} km/h, high {r.deg(r.high[0])}, low {r.deg(r.low[0])}   (Weather data by Open-Meteo.com)")
+        return 0
     config.adopt()
     tmp = None
     if args.demo:
@@ -345,6 +398,11 @@ def main(argv=None) -> int:
         cfg["theme"] = args.theme
     if args.dj:
         cfg["dj"] = True
+    if args.picture:
+        cfg["picture"] = args.picture
+    if args.globe:
+        from .globe import STYLES
+        cfg["globe"] = next((g for g in STYLES if g.lower().replace(" ", "").startswith(args.globe.lower().replace(" ", "").replace("-", ""))), None) or p.error(f"globe styles: {', '.join(STYLES)}")
     if args.no_splash:
         cfg["splash"] = False
     if args.fps:
@@ -358,10 +416,13 @@ def main(argv=None) -> int:
     try:
         term = Terminal(args.color or cfg.get("color", "auto"), not args.no_mouse)
         with term:
-            app = App(term, engine, cat, cfg, sync=not args.no_update and not args.demo)
+            app = App(term, engine, cat, cfg, sync=not args.no_update and not args.demo, painter=cfg.get("painter", True))
+            if args.nerd:
+                app.overlay = "nerd"
             if args.stage:
                 want = args.stage.lower().replace("-", " ")
-                i = next((i for i, n in enumerate(app.stages) if n.lower().replace("-", " ").startswith(want)), None)
+                low = [n.lower().replace("-", " ") for n in app.stages]
+                i = next((i for test in (str.startswith, str.__contains__) for i, n in enumerate(low) if test(n, want)), None)
                 if i is None:
                     raise SystemExit(f"no stage called '{args.stage}'. Choose from: {', '.join(app.stages)}")
                 app.set_stage(i)

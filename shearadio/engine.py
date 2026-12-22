@@ -26,6 +26,7 @@ from .stream import UA, Response, StreamError, open_stream
 from .term import clean
 
 BLOCK = 1024
+HIST = 1024 * 64
 EXT = {"audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/aac": "aac", "audio/aacp": "aac", "audio/x-aac": "aac",
        "audio/ogg": "ogg", "application/ogg": "ogg", "audio/flac": "flac", "audio/opus": "opus"}
 
@@ -122,6 +123,12 @@ class Tuner:
             self._teardown()
             if self.stop.is_set():
                 return
+            if self.url.startswith("file:") and self.decoded:                  # a tape that played to its end is not a broken station
+                while self.eng.w - self.eng.r > BLOCK and not self.stop.wait(0.05):
+                    pass
+                if not self.stop.is_set():
+                    self.eng.status = "off"
+                return
             tries = 1 if self.decoded - before > RATE * 20 else tries + 1
             if tries > (3 if self.decoded else 1):
                 self.eng._failed(self, err)
@@ -134,6 +141,10 @@ class Tuner:
             return self._demo()
         if self.url.startswith("kiwi:"):
             return self._shortwave()
+        if self.url.startswith("wx:"):
+            return self._weather()
+        if self.url.startswith("file:"):
+            return self._file()
         exe = find_ffmpeg()
         if not exe:
             raise StreamError("ffmpeg is missing (see: shearadio --doctor)")
@@ -204,6 +215,57 @@ class Tuner:
         finally:
             k.close()
 
+    def _file(self):
+        """One of your own recordings."""
+        self.info = {"address": self.url[5:], "server": "your tapes", "type": Path(self.url).suffix[1:], "icy": {}}
+        exe = find_ffmpeg()
+        if not exe:
+            raise StreamError("ffmpeg is missing (see: shearadio --doctor)")
+        self.proc = subprocess.Popen([exe, "-nostdin", "-v", "error", "-i", self.url[5:], "-vn", "-map", "0:a:0", "-f", "s16le", "-ac", "2", "-ar", str(RATE), "pipe:1"],
+                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self._title(self.name)
+        t0 = time.monotonic() - 2.0
+        while not self.stop.is_set():
+            buf = self.proc.stdout.read(BLOCK * 4)
+            if len(buf) < 4:
+                break
+            self._pcm(np.frombuffer(buf[: len(buf) // 4 * 4], "<i2").reshape(-1, 2))
+            while self.decoded / RATE > time.monotonic() - t0 and not self.stop.wait(0.01):
+                if self.eng.paused:
+                    t0 += 0.01
+        if not self.decoded and not self.stop.is_set():
+            raise StreamError("cannot play that file")
+
+    def _weather(self):
+        """DJ Shea reads the forecast for one city, over soft chords, again and again."""
+        from .dj import oclock
+        from .weather import Desk
+        _, _, rest = self.url.partition(":")
+        lat, lon, cc, place = rest.split("/", 3)
+        self.info = {"address": "api.open-meteo.com", "server": "Weather data by Open-Meteo.com", "type": "spoken forecast", "icy": {}}
+        bed, pos, nxt = synth.chords(), 0, time.monotonic() - 1.3
+        while not self.stop.is_set():
+            try:
+                rep = Desk.fetch(float(lat), float(lon), cc)
+            except (OSError, ValueError, KeyError) as e:
+                raise StreamError(f"no weather report: {clean(e, 60)}")
+            self._title(f"{place}: {rep.short}")
+            for line in rep.bulletin(place, oclock(rep.time)) + [None]:
+                x = np.zeros(RATE * 5, np.float32) if line is None else self.eng.speak(line)
+                if x is None:
+                    raise StreamError("DJ Shea needs her voice for this one: shearadio voice install")
+                x = np.concatenate((x, np.zeros(-len(x) % BLOCK + BLOCK * 14, np.float32)))
+                for i in range(0, len(x), BLOCK):
+                    if self.stop.is_set():
+                        return
+                    b = np.take(bed, np.arange(pos, pos + BLOCK), axis=0, mode="wrap")
+                    pos = (pos + BLOCK) % len(bed)
+                    self._pcm((np.clip(b + x[i:i + BLOCK, None] * 0.75, -1, 1) * 32767).astype("<i2"))
+                    nxt += BLOCK / RATE
+                    now = time.monotonic()
+                    nxt = max(nxt, now - 1.3)                          # she took a moment to think
+                    self.stop.wait(max(nxt - now, 0))
+
     def _demo(self):
         self.info = {"address": self.url, "server": "built in", "type": "synthesized", "icy": {}}
         tape = synth.tape(self.url)
@@ -246,7 +308,10 @@ class Engine(threading.Thread):
         self.underruns = 0
         self.load = 0.0
         self.on_title = self.on_fail = self.on_play = None
-        self.tap = np.zeros((16384, 2), np.float32)
+        self.speak = lambda text: None                        # set by whoever has a DJ: text to 48 kHz mono, or None
+        self.hist = np.zeros((HIST, 2), np.float32)           # what went to the sound card lately, for the meters
+        self.out_n, self._clock, self._clock_t = 0, None, 0.0
+        self.sync = 0.0                                       # seconds, if your sound arrives later than we think
         self._quit = threading.Event()
         self._fill = False
         self._g = 0.0
@@ -323,6 +388,21 @@ class Engine(threading.Thread):
         n = -(-len(x) // BLOCK) * BLOCK
         x = np.concatenate((x, np.zeros(n - len(x), np.float32))).astype(np.float32)
         self.voice.extend(np.split(x, n // BLOCK))
+
+    def keep(self, folder: Path, secs: float) -> str:
+        """Save what you just heard: the last secs seconds before the point you are listening to. Returns the path."""
+        with self.lock:
+            n = int(min(secs * RATE, self.r - self.start_at, self.cap))
+            if n < RATE // 2 or not self.tuner:
+                return ""
+            x = self.ring[np.arange(self.r - n, self.r) % self.cap].copy()
+            name, title = self.tuner.name, self.title
+        rec = Recorder(folder, name, "wav", False)
+        path = rec.path.with_name(rec.path.name.replace(safe_name(name) + ".wav", safe_name(title or name) + ".wav"))
+        rec.write(x.astype("<i2").tobytes())
+        rec.close()
+        rec.path.replace(path)
+        return str(path)
 
     def record_mix(self, folder: Path) -> str:
         """Start or stop taping the output: effects, static, DJ and all. Returns the path."""
@@ -430,8 +510,16 @@ class Engine(threading.Thread):
             self.sink, self.sink_error = NullSink(), str(e)
         self.sink_name = self.sink.name
 
+    def _probe(self):
+        while not self._quit.wait(1.0):
+            s = self.sink
+            if hasattr(s, "probe") and self.status == "playing":
+                s.probe()
+            self._quit.wait(6.0)
+
     def run(self):
         self._open()
+        threading.Thread(target=self._probe, name="latency", daemon=True).start()
         retry = time.monotonic() + 3
         while not self._quit.is_set():
             t0 = time.perf_counter()
@@ -457,8 +545,8 @@ class Engine(threading.Thread):
                 x = x * (1 - np.linspace(was, self.duck, BLOCK, dtype=np.float32)[:, None])
             if v is not None:
                 x = x + v[:, None]
-            tap = np.concatenate((self.tap[BLOCK:], x))
-            self.tap = tap
+            p = self.out_n % HIST
+            self.hist[p:p + BLOCK] = x
             g = 0.0 if self.muted else self.volume ** 2.2
             y = limit(x * np.linspace(self._g, g, BLOCK, dtype=np.float32)[:, None])
             self._g = g
@@ -468,6 +556,7 @@ class Engine(threading.Thread):
             self.load += 0.05 * ((time.perf_counter() - t0) * RATE / BLOCK - self.load)
             try:
                 self.sink.write(y)
+                self._tick()
             except AudioError as e:                            # sound server restarted, or a ThinLinc session moved
                 self.sink.close()
                 self.sink, self.sink_error, self.sink_name = NullSink(), str(e), "silent"
@@ -478,6 +567,33 @@ class Engine(threading.Thread):
                 retry = time.monotonic() + 5
         self.sink.close()
 
+    # ---- meters ------------------------------------------------------------------------------------------
+    def _tick(self):
+        """Sound servers swallow audio in gulps. Playback itself is steady, so keep a steady clock beside it."""
+        now = time.perf_counter()
+        self.out_n += BLOCK
+        off = self.out_n - now * RATE                          # largest right after a gulp, when the buffers are full
+        c = self._clock
+        self._clock = off if c is None or off > c or c - off > RATE * 0.5 else c + (off - c) * 0.004
+
+    @property
+    def latency(self) -> float:
+        return getattr(self.sink, "latency", 0.0) + self.sync
+
+    def view(self, n=8192) -> np.ndarray:
+        """The n samples around the one that is in your ears right now (not the one just handed to the sound server)."""
+        if self._clock is None:
+            return np.zeros((n, 2), np.float32)
+        at = self._clock + (time.perf_counter() - self.latency) * RATE
+        end = int(min(at + n // 2, self.out_n))
+        end = max(end, self.out_n - HIST + n, 0)
+        return self.hist[np.arange(end - n, end) % HIST]
+
+    @property
+    def tap(self) -> np.ndarray:
+        """The newest 16384 samples."""
+        return self.hist[np.arange(self.out_n - 16384, self.out_n) % HIST]
+
     def level(self):
-        x = self.tap[-2400:]
+        x = self.view(2400)
         return [math.sqrt(float(np.mean(x[:, k] ** 2))) for k in (0, 1)]

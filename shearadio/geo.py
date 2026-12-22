@@ -87,6 +87,7 @@ class World:
                 self.by_name.setdefault(norm(c.name[:-5]), []).insert(0, c)       # New York is New York City
         self.city_lat = np.array([c.lat for c in self.cities])
         self.city_lon = np.array([c.lon for c in self.cities])
+        self._relief = self._lights = None
         self._buckets = {}
         for i, c in enumerate(self.cities):
             self._buckets.setdefault((math.floor(c.lat), math.floor(c.lon)), []).append(i)
@@ -96,6 +97,28 @@ class World:
                                    "russia": "RU", "ivory coast": "CI", "turkey": "TR", "turkiye": "TR", "vatican": "VA", "russian federation": "RU",
                                    "viet nam": "VN", "syrian arab republic": "SY", "holy see": "VA", "lao people s democratic republic": "LA",
                                    "brunei darussalam": "BN", "congo": "CG", "cote d ivoire": "CI", "macedonia": "MK", "swaziland": "SZ"})
+
+    # ---- pictures of the whole planet, made when somebody looks --------------------------------
+    @property
+    def relief(self):
+        """(height 0..1, hillshade about -1..1), 720 by 1440."""
+        if self._relief is None:
+            d = np.frombuffer(_read("relief.bin.gz"), np.uint8).reshape(720, 1440)
+            z = np.cumsum(d, axis=1, dtype=np.uint8).astype(np.float32) / 250
+            gy, gx = np.gradient(z)
+            self._relief = z, np.clip((gx * 0.75 + gy * 0.95) * 16, -1, 1)
+        return self._relief
+
+    @property
+    def lights(self):
+        """City lights, 0..1, 720 by 1440."""
+        if self._lights is None:
+            from scipy.ndimage import gaussian_filter
+            a = np.zeros((720, 1440), np.float32)
+            p = np.array([c.pop for c in self.cities], np.float32)
+            np.add.at(a, (((90 - self.city_lat) * 4).astype(int).clip(0, 719), ((self.city_lon + 180) * 4).astype(int) % 1440), p ** 0.55 / 900)
+            self._lights = np.clip(a * 1.1 + gaussian_filter(a, 1.0) * 3.0, 0, 1) ** 0.75
+        return self._lights
 
     # ---- lookups ------------------------------------------------------------------------
     def country_at(self, lat, lon) -> str:

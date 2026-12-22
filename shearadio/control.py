@@ -12,7 +12,7 @@ import threading
 
 from .config import socket_path
 
-COMMANDS = ("pause", "next", "prev", "random", "mute", "live", "record", "off", "vol", "play", "preset", "star", "status")
+COMMANDS = ("pause", "next", "prev", "random", "mute", "live", "record", "keep", "off", "vol", "play", "preset", "star", "status")
 
 
 class Server(threading.Thread):
