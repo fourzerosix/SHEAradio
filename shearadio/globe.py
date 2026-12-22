@@ -12,6 +12,8 @@ from .geo import RAD, World, sun_position
 from .term import BOLD, mix, pack, text_width, unrgb
 
 ZMIN, ZMAX = 0.7, 60.0
+STYLES = ("Map", "Topography", "City lights", "Snow globe", "Blueprint")
+RAMP = np.array([(34, 92, 60), (70, 128, 66), (138, 156, 76), (190, 166, 96), (170, 122, 78), (138, 98, 80), (196, 190, 190), (255, 255, 255)], np.float32)     # lowland to summit
 _W = WEIGHT[None, :, None, :]
 
 
@@ -26,6 +28,8 @@ class Globe:
         self.vlat = self.vlon = 0.0
         self.target = None                                  # (lat0, lon0, z0, lat1, lon1, z1, start, seconds)
         self.auto = False
+        self.style = STYLES[0]
+        self.flakes, self.stir, self.was = None, 0.0, 0.0
         self.lat_s = self.lon_s = np.zeros(0)
         self.xyz = np.zeros((0, 3))
         self._grid_key = self._grid = None
@@ -108,17 +112,27 @@ class Globe:
         return right, up, fwd
 
     def radius(self, w, h):
-        return min(w * 2, h * 4) * 0.47 * self.zoom
+        return min(w * 2, h * 4) * (0.47 if self.style != "Snow globe" else 0.33) * self.zoom
+
+    def middle(self, h):
+        """Dot row of the center of the planet. The snow globe leaves room for its stand."""
+        return h * 2 - (h * 4 * 0.075 if self.style == "Snow globe" else 0)
+
+    def cycle(self, d=1):
+        self.style = STYLES[(STYLES.index(self.style) + d) % len(STYLES)]
+        self._img_key = self._grid_key = None
+        if self.style == "Snow globe":
+            self.zoom, self.target, self.stir = min(self.zoom, 1.0), None, 1.0
 
     def project(self, xyz, w, h):
         r, u, f = self.basis()
         R = self.radius(w, h)
-        return w + xyz @ r * R, h * 2 - xyz @ u * R, xyz @ f
+        return w + xyz @ r * R, self.middle(h) - xyz @ u * R, xyz @ f
 
     def unproject(self, y, x, w, h):
         """Cell inside the drawing area -> (lat, lon) or None."""
         R = self.radius(w, h)
-        px, py = (x * 2 + 1 - w) / R, (h * 2 - y * 4 - 2) / R
+        px, py = (x * 2 + 1 - w) / R, (self.middle(h) - y * 4 - 2) / R
         q = px * px + py * py
         if q >= 1:
             return None
@@ -128,10 +142,10 @@ class Globe:
 
     # ---- drawing ------------------------------------------------------------------------------------
     def _dots(self, w, h, R):
-        key = (w, h, round(R, 3))
+        key = (w, h, round(R, 3), self.style == "Snow globe")
         if self._grid_key != key:
             px = (np.arange(w * 2) + 0.5 - w) / R
-            py = (h * 2 - np.arange(h * 4) - 0.5) / R
+            py = (self.middle(h) - np.arange(h * 4) - 0.5) / R
             X, Y = np.meshgrid(px, py)
             q = X * X + Y * Y
             Z = np.sqrt(np.clip(1 - q, 0, None))
@@ -187,8 +201,38 @@ class Globe:
         landf = landf / np.maximum(cov, 1e-3)
         hi = avg((ids == highlight) & (highlight > 0)).astype(np.float32)
         sea, ground, back = (np.array(unrgb(k), float) for k in (c.sea, c.land, c.solid_bg))
-        bg = sea * (1 - landf[..., None]) + (ground * 0.36 + sea * 0.12) * landf[..., None]
-        bg = bg + np.array(unrgb(c.accent)) * 0.16 * hi[..., None]
+        style, tint = self.style, None
+        if style == "Snow globe":
+            sea, ground = np.array((52.0, 92, 140)), np.array((226.0, 234, 246))
+        elif style == "Blueprint":
+            sea, ground = np.array((16.0, 44, 104)), np.array((190.0, 216, 250))
+        elif style == "City lights":
+            sea, ground = np.array((5.0, 8, 18)), np.array((52.0, 58, 78))
+        bg = sea * (1 - landf[..., None]) + (ground * (0.36 if style != "Snow globe" else 0.80) + sea * 0.12) * landf[..., None]
+        if style in ("Topography", "City lights"):
+            ry, rx = np.clip((iy * (720 / wd.gh)).astype(np.int32), 0, 719), (ix * (1440 / wd.gw)).astype(np.int32) % 1440
+        if style == "Topography":
+            z, sh = (np.where(land, a[ry, rx], 0) for a in wd.relief)
+            zc, shc = avg(z) / np.maximum(landf, 1e-3), avg(sh) / np.maximum(landf, 1e-3)
+            lv = np.clip(zc * 1.5, 0, 1) ** 0.7 * (len(RAMP) - 1.001)
+            k = lv.astype(int)
+            tint = RAMP[k] + (RAMP[k + 1] - RAMP[k]) * (lv - k)[..., None]
+            ice = np.clip((np.abs(avg(lat)) / RAD - 66) / 8, 0, 1)[..., None]
+            tint = tint * (1 - ice) + np.array((222, 232, 242)) * ice
+            tint = np.clip(tint * (1 + 1.1 * shc[..., None]), 0, 255)
+            sea = np.array((14.0, 44, 84))
+            lit = np.maximum(lit, 0.62)
+            bg = sea * (1 - landf[..., None]) + tint * 0.62 * landf[..., None]
+        elif style == "City lights":
+            glow = np.where(land, wd.lights[ry, rx], 0)
+            gl = avg(glow)[..., None]
+            bg = bg + np.array((255, 170, 74)) * gl * 0.85
+            lit = np.full_like(lit, 0.9)
+        elif style == "Blueprint":
+            lit = np.full_like(lit, 1.0)
+        if style in ("Topography", "City lights", "Blueprint"):
+            light = avg(np.where(disc, (0.40 + 0.60 * lit) * limb, 0)) / np.maximum(cov, 1e-3)
+        bg = bg + np.array(unrgb(c.accent)) * (0.16 if style == "Map" else 0.07) * hi[..., None]
         bg = bg * light[..., None]
         air = np.exp(-np.clip(np.sqrt(avg(q)) - 1, 0, None) * 13)[..., None] * 0.55 if self.zoom < 2.2 else 0.0
         halo = back + (np.array(unrgb(mix(c.sea, c.curve, 0.45))) - back) * air
@@ -198,21 +242,38 @@ class Globe:
         bits = np.where(line > 0, line, 0)
         soft = _cells(stip, h, w)
         near = (line > 0)
+        if style == "Topography":                                            # contour lines instead of stipple
+            n = np.floor(z * (9 if self.zoom < 4 else 16)).astype(np.int32)
+            con = np.zeros_like(land)
+            con[1:] |= n[1:] != n[:-1]
+            con[:, 1:] |= n[:, 1:] != n[:, :-1]
+            soft = _cells(con & land, h, w)
+        elif style == "City lights":
+            rng = np.random.default_rng(5).random(land.shape)
+            soft = _cells(glow > 0.10 + rng * 0.7, h, w)
+        elif style == "Blueprint":
+            soft = _cells(land & ((xx + yy) % 6 == 0), h, w)
         bits = np.where(near, bits, np.where(landf > 0.5, soft, _cells(grat, h, w)))
         cl = _cells(coast, h, w) > 0
         fgl = np.where(cl[..., None], ground * 1.45 + 18, np.where(near[..., None], ground * 0.95, ground * 0.62))
+        if style == "Topography":
+            fgl = np.where(cl[..., None], tint * 0.9 + 60, np.where(near[..., None], tint * 0.55, tint * 0.80 + np.where(shc[..., None] > 0, 40, -10)))
+        elif style == "City lights":
+            fgl = np.where((soft > 0)[..., None] & ~near[..., None], np.array((255, 222, 160)) * (0.55 + 0.45 * np.clip(gl * 2, 0, 1)), fgl * 0.9)
+        elif style == "Snow globe":
+            fgl = np.where(cl[..., None], np.array((255.0, 255, 255)), np.array((170.0, 188, 216)))
         fg = np.where((landf > 0.5)[..., None] | near[..., None], fgl, sea * 2.0 + 10)
         fg = fg + np.array(unrgb(c.accent)) * 0.35 * hi[..., None]
         fg = fg * (0.25 + 0.75 * light[..., None])
         outside = cov < 0.02
         return bits, fg, bg, outside, light
 
-    def draw(self, scr, y0, x0, h, w, c, t=0.0, playing=-1, picked=-1, highlight="", stars=True, cross=True, labels=True, dots=True):
+    def draw(self, scr, y0, x0, h, w, c, t=0.0, playing=-1, picked=-1, highlight="", stars=True, cross=True, labels=True, dots=True, name=""):
         if h < 2 or w < 4:
             return
         R = self.radius(w, h)
         hid = self.world.index.get(highlight, 0)
-        key = (w, h, round(self.lat, 3), round(self.lon, 3), round(self.zoom, 4), c.theme, hid, int(time.time() / 60), len(self.xyz), dots)
+        key = (w, h, round(self.lat, 3), round(self.lon, 3), round(self.zoom, 4), c.theme, self.style, hid, int(time.time() / 60), len(self.xyz), dots)
         if self._img_key != key:
             bits, fg, bg, outside, light = self._surface(w, h, R, c, hid)
             if dots and len(self.xyz):
@@ -240,13 +301,15 @@ class Globe:
         scr.ch[ys, xs] = np.where(bits > 0, bits + 0x2800, 32)
         scr.fg[ys, xs] = fg
         scr.bg[ys, xs] = np.where(keep, 0, bg)
-        if stars and self.zoom < 2.2:
+        if self.style == "Snow globe" and stars:
+            self._glass(scr, y0, x0, h, w, c, R, t, name)
+        if stars and self.zoom < 2.2 and self.style != "Snow globe":
             for a, b, s in self.stars[: h * w // 14]:
                 r, k = int(a * h), int(b * w)
                 if outside[r, k]:
                     tw = 0.35 + 0.45 * s + 0.25 * math.sin(t * (1 + 2 * s) + s * 40)
                     scr.put(y0 + r, x0 + k, "\u2801\u2802\u2804\u2820\u00b7"[int(s * 5)], mix(c.solid_bg, c.text, max(min(tw, 1), 0.1)))
-        if labels:
+        if labels and self.style != "Snow globe":
             self._labels(scr, y0, x0, h, w, c)
         for idx, col, pulse in ((picked, c.text, False), (playing, c.accent, True)):
             if 0 <= idx < len(self.xyz):
@@ -257,10 +320,69 @@ class Globe:
                         self._ring(scr, y0, x0, h, w, sx, sy, 3 + rr * min(9, h * 0.8), mix(col, c.solid_bg, rr))
                     scr.put(y0 + int(sy) // 4, x0 + int(sx) // 2, "\u25c9" if pulse else "\u25cb", col | BOLD)
         if cross:
-            cy, cxx = y0 + h // 2, x0 + w // 2
+            cy, cxx = y0 + int(self.middle(h)) // 4, x0 + w // 2
             a = mix(c.solid_bg, c.text, 0.85)
             for dy, dx, s in ((0, -4, "\u2500\u2500"), (0, 3, "\u2500\u2500"), (-2, 0, "\u2502"), (2, 0, "\u2502")):
                 scr.put(cy + dy, cxx + dx, s, a)
+
+    def _glass(self, scr, y0, x0, h, w, c, R, t, name):
+        """A dome of glass, a wooden stand, and snow that remembers how hard you shook it."""
+        G, cy = R * 1.30, self.middle(h)
+        dt, self.was = min(max(t - self.was, 0), 0.2), t
+        self.stir = max(self.stir * math.exp(-dt * 0.55), min((abs(self.vlat) + abs(self.vlon)) * self.zoom / 90, 1.0))
+        n = 260
+        if self.flakes is None:
+            r = np.random.default_rng(24)
+            self.flakes = np.stack((r.uniform(-1, 1, n), r.uniform(-1, 1, n), r.random(n), r.random(n) * 6.28), 1)
+        f = self.flakes
+        s = self.stir
+        a = np.arctan2(f[:, 1], f[:, 0])
+        f[:, 0] += dt * (np.sin(t * 0.8 + f[:, 3]) * 0.07 - np.sin(a) * s * 1.5 * (0.4 + f[:, 2]))
+        f[:, 1] += dt * ((0.05 + 0.13 * f[:, 2]) * (1 - s) + np.cos(a) * s * 1.5 * (0.4 + f[:, 2]) + s * np.sin(t * 5 + f[:, 3]) * 0.6)
+        q = np.hypot(f[:, 0], f[:, 1])
+        far = q > 0.97
+        f[far, :2] *= (0.96 / q[far])[:, None]
+        down = (f[:, 1] > 0) & far & (s < 0.25)                                 # landed: start again at the top
+        k = int(down.sum())
+        if k:
+            r = np.random.default_rng(int(t * 1000) % 99991)
+            f[down, 0] = r.uniform(-0.8, 0.8, k)
+            f[down, 1] = -np.sqrt(1 - f[down, 0] ** 2) * 0.95
+        cells = {}
+
+        def dot(x, y, col):
+            x, y = int(x), int(y)
+            if 0 <= x < w * 2 and 0 <= y < h * 4:
+                k = (y // 4, x // 2)
+                old = cells.get(k, (0, col))
+                cells[k] = (old[0] | int(WEIGHT[y % 4, x % 2]), col)
+        glass = mix(c.solid_bg, 0xCFE6FF, 0.62)
+        for an in np.linspace(0, 2 * math.pi, int(G * 5)):
+            dot(w + G * math.cos(an), cy + G * math.sin(an), glass)
+        for r_, a0, a1 in ((0.93, 3.5, 4.35), (0.89, 3.6, 4.0), (0.93, 0.35, 0.7)):      # light on the glass
+            for an in np.linspace(a0, a1, int(G * 1.6)):
+                dot(w + G * r_ * math.cos(an), cy + G * r_ * math.sin(an), mix(c.solid_bg, 0xFFFFFF, 0.9))
+        for i in range(-int(G), int(G) + 1):                                      # the drift at the bottom
+            lim = math.sqrt(max(G * G - i * i, 0)) - 1
+            top = G * (0.80 + 0.025 * math.sin(i * 0.23) + 0.02 * math.sin(i * 0.61 + 1))
+            for j in range(int(top), int(lim) + 1):
+                dot(w + i, cy + j, mix(0x9FB6D8, 0xFFFFFF, 0.75))
+        for x, y in zip(f[:, 0].tolist(), f[:, 1].tolist()):
+            dot(w + x * G, cy + y * G, 0xFFFFFF | (1 << 24))
+        for (r_, k), (b, col) in cells.items():
+            old = int(scr.ch[y0 + r_, x0 + k])
+            scr.put(y0 + r_, x0 + k, chr((old if 0x2800 <= old < 0x2900 else 0x2800) | b), col)
+        top = int((cy + G * 0.93) // 4)
+        for i, r_ in enumerate(range(top, h)):                                     # turned walnut
+            half = int(G * (0.44 + 0.05 * min(i, 4)) * (1.06 if i in (0, h - top - 1) else 1)) // 1
+            x1, wd = w // 2 - half // 2 - 2, half + 4
+            f_ = 0.35 + 0.65 * abs(math.sin((i + 0.6) * 1.1))
+            for j in range(wd):
+                shade = 1 - abs(j / max(wd - 1, 1) - 0.38) * 1.1
+                scr.put(y0 + r_, x0 + x1 + j, " ", 0, mix(0x241208, 0xA8683A, max(f_ * shade, 0)))
+        if h - top >= 3:
+            s_ = f" {name or 'SHEAradio'} "[: max(int(G * 0.44), 8)]
+            scr.put(y0 + top + (h - top) // 2, x0 + w // 2 - len(s_) // 2, s_, mix(0x2A1608, 0xFFE2A0, 0.95) | BOLD, mix(0x2A1608, 0xC89A4A, 0.42))
 
     @staticmethod
     def _ring(scr, y0, x0, h, w, sx, sy, r, col):

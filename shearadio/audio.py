@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,8 @@ import time
 import numpy as np
 
 from .dsp import RATE
+
+PIPE = 16384
 
 
 class AudioError(RuntimeError):
@@ -40,9 +43,23 @@ class PipeSink:
                                      start_new_session=True)
         try:                                                  # a small pipe keeps the pause key snappy
             import fcntl
-            fcntl.fcntl(self.proc.stdin, 1031, 16384)
+            fcntl.fcntl(self.proc.stdin, 1031, PIPE)
         except Exception:  # noqa: BLE001 - not Linux
             pass
+
+    def probe(self) -> None:
+        """Ask PulseAudio or PipeWire how much sound is waiting for us, so the meters can match (a ThinLinc session adds its own)."""
+        if self.name != "pulse" or not shutil.which("pactl"):
+            return
+        try:
+            out = subprocess.run(["pactl", "list", "sink-inputs"], capture_output=True, text=True, timeout=4, env=dict(os.environ, LC_ALL="C")).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return
+        for b in out.split("Sink Input #")[1:]:
+            if f'application.process.id = "{self.proc.pid}"' in b:
+                us = [float(v) for v in re.findall(r"(?:Buffer|Sink) Latency: (\d+)", b)]
+                if us and sum(us) < 3e6:
+                    self.latency = sum(us) / 1e6 + PIPE / 8 / RATE
 
     def write(self, x: np.ndarray) -> None:
         try:
@@ -123,7 +140,7 @@ def open_sink(kind: str = "auto", device=None):
         if not shutil.which("pacat"):
             raise AudioError("pacat not found (package pulseaudio-utils)")
         return PipeSink("pulse", ["pacat", "--playback", f"--rate={r}", "--channels=2", "--format=float32le", "--latency-msec=80",
-                                  "--client-name=SHEAradio", "--stream-name=radio"] + ([f"--device={device}"] if device else []), 0.10)
+                                  "--client-name=SHEAradio", "--stream-name=radio"] + ([f"--device={device}"] if device else []), 0.12)
     if kind == "pipewire" or (kind == "auto" and shutil.which("pw-cat") and
                               glob.glob(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/nonexistent"), "pipewire-0"))):
         return PipeSink("pipewire", ["pw-cat", "--playback", "--rate", r, "--channels", "2", "--format", "f32", "--latency", "80ms", "-"], 0.10)

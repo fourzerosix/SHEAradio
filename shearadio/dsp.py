@@ -164,13 +164,13 @@ def limit(x: np.ndarray) -> np.ndarray:
 class Spectrum:
     """Three FFT sizes: long windows for bass detail, short ones for quick treble."""
 
-    def __init__(self, nfft: int = 8192, rate: int = RATE):
+    def __init__(self, nfft: int = 6144, rate: int = RATE):
         self.rate, self.sizes = rate, (nfft, nfft // 2, nfft // 4)
         self.win = {n: np.hanning(n) for n in self.sizes}
         self.cache = {}
 
-    def bars(self, x, nbars, fmin=35.0, fmax=17000.0, tilt=3.0, top=-14.0, span=46.0):
-        """Levels 0..1 on a log frequency axis."""
+    def bars(self, x, nbars, fmin=35.0, fmax=17000.0, tilt=3.0, top=-14.0, span=46.0, center=False):
+        """Levels 0..1 on a log frequency axis. center: the moment of interest is the middle of x, not its end."""
         edges = np.geomspace(fmin, fmax, nbars + 1)
         mid = np.sqrt(edges[:-1] * edges[1:])
         val = np.zeros(nbars)
@@ -178,7 +178,8 @@ class Spectrum:
             m = (mid >= lo) & (mid < hi)
             if not m.any():
                 continue
-            seg = x[-n:]
+            k = (len(x) - n) // 2
+            seg = x[k:k + n] if center and k >= 0 else x[-n:]
             if len(seg) < n:
                 seg = np.concatenate((np.zeros(n - len(seg)), seg))
             p = (np.abs(np.fft.rfft(seg * self.win[n])) * 2 / self.win[n].sum()) ** 2

@@ -85,3 +85,18 @@ def tape(url: str) -> np.ndarray:
     out[:RATE] += out[n:]
     out = out[:n]
     return (np.tanh(out / np.abs(out).max() * 1.5) * 0.62 * 32767).astype(np.int16)
+
+
+def chords() -> np.ndarray:
+    """Forty seconds of soft pads to talk over."""
+    t = np.arange(RATE * 10) / RATE
+    env = np.sin(np.pi * t / 10) ** 0.6
+    out = []
+    for notes in ((57, 60, 64, 71), (53, 60, 65, 69), (48, 55, 64, 67), (55, 59, 62, 69)):
+        y = np.zeros((len(t), 2))
+        for i, n in enumerate(notes):
+            f = 440 * 2 ** ((n - 69) / 12)
+            for d, side in ((0.997, 0), (1.003, 1)):
+                y[:, side] += np.sin(2 * np.pi * f * d * t + i) + 0.25 * np.sin(4 * np.pi * f * d * t)
+        out.append(y * env[:, None] * 0.016)
+    return np.concatenate(out).astype(np.float32)

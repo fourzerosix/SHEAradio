@@ -2,46 +2,55 @@
 from __future__ import annotations
 
 import math
+import os
 import queue
 import random
 import re
+import textwrap
 import threading
 import time
 from datetime import datetime, timezone
 
 import numpy as np
 
-from . import __version__, config, kiwi, radios, scenes, visuals
+from . import __version__, config, gfx, kiwi, radios, scenes, tapes, visuals
 from .control import Server
-from .dj import DJ, TALK, engines, install, oclock
+from .dj import DJ, MANNER, MICS, TALK, engines, install, oclock
 from .dsp import FREQS, PRESET_ORDER, SPEAKER_ORDER, Spectrum
 from .effects import SCENES, load_scene
 from .geo import PLACED, distance_km, norm, sun_altitude
-from .gfx import Px
-from .globe import Globe
-from .term import BOLD, fit, mix, text_width
+from .facts import RADIO, Reel
+from .globe import STYLES, Globe
+from .painter import Painter, Studio
+from .term import BOLD, CLUSTER0, cluster, fit, mix, text_width
 from .themes import THEME_ORDER, Colors
+from .weather import SNOW, Desk
 
 TABS = ["Near", "Find", "Lands", "Towns", "Genres", "Moods", "Langs", "Air", "Charts", "Favs", "Past", "Songs"]
 NEAR, FIND, LANDS, TOWNS, GENRE, MOODS, LANGS, AIR, CHARTS, FAVS, PAST, SONGS = range(12)
 SHELF = {LANDS: "countries", TOWNS: "towns", GENRE: "genres", MOODS: "moods", LANGS: "languages", AIR: "air", CHARTS: "charts"}
 SLEEPS = [0, 15, 30, 60, 90]
 HELP = [
-    ("PLAY", ""), ("Enter", "play the selected or nearest station"), ("Space", "pause (radio keeps buffering)"), (", / .", "back / forward 10 seconds"),
+    ("PLAY", ""), ("Enter", "play the selected or nearest station"), ("Space", "pause (radio keeps buffering)"), (", / .", "rewind / forward 10 seconds"),
     ("L", "jump to live"), ("n / p", "next / previous station"), ("r", "teleport: a random station"), ("s", "scan: 10 seconds of each"),
-    ("D", "dawn patrol: where it is morning now"), ("- / =", "volume"), ("m / 0", "mute / switch off"), ("1-9", "presets (P then 1-9 stores)"),
-    ("SOUND", ""), ("t / T", "speaker: Hi-Fi, Car, Transistor..."), ("e / x", "equalizer / effects rack"), ("R", "record the station / stop"),
-    ("O", "tape what you hear, effects and all"), ("J", "DJ Shea on / off"),
-    ("FIND", ""), ("/", "search"), ("k", "peek: what are these stations playing?"), ("H", "hunt for a song or artist on the air"), ("g", "go to a city or country"), ("Tab", "switch globe / list"), ("Left Right", "in the list: change shelf"),
-    ("*", "favorite this station"), ("b", "bookmark this song"),
-    ("GLOBE", ""), ("Arrows", "spin (or drag with the mouse)"), ("[ / ]", "zoom out / in (or wheel)"), ("a", "auto-tune when the globe stops"), ("w", "back to the globe"),
-    ("LOOK", ""), ("v / V", "next / previous stage"), ("f", "full-screen stage"), ("c / C", "next / previous theme"), ("B", "theme background on / off"),
-    ("{ / }", "browser narrower / wider"), ("i", "station details, nerd mode"), ("S", "sleep timer"), ("u", "update the station book"), ("Esc", "menu"), ("q", "quit"),
+    ("D", "dawn patrol: where it is morning now"), ("- / =", "volume"), ("m / 0", "mute / switch off"), ("1-9", "presets (P then 1-9 stores)"), ("S", "sleep timer"),
+    ("SOUND", ""), ("x", "effects pedalboard"), ("e", "equalizer"), ("t / T", "speaker: Hi-Fi, Car, Transistor..."),
+    ("TAPE", ""), ("R", "record the station / stop"), ("K", "keep the last minute you heard"), ("O", "tape everything, effects and DJ too"), ("E", "your tapes: play, export, open"),
+    ("SHEA", ""), ("J", "DJ Shea on / off"), ("d", "a word from Shea"), ("W", "the weather where the station is"),
+    ("FIND", ""), ("/", "search"), ("k", "peek: what are these stations playing?"), ("H", "hunt for a song or artist on the air"), ("g", "go to a city or country"), ("Tab", "switch globe / list"),
+    ("*  b", "favorite this station, bookmark this song"),
+    ("LOOK", ""), ("Arrows", "spin the globe (or drag it)"), ("[ / ]", "zoom out / in (or wheel)"), ("a", "auto-tune when the globe stops"), ("G", "globe style: topography, snow globe..."),
+    ("v / V", "next / previous stage"), ("w", "back to the globe"), ("I", "picture style: pixels, dots, blocks"), ("f", "full-screen stage"), ("c / C", "next / previous theme"), ("B", "theme background on / off"),
+    ("{ / }", "browser narrower / wider"), ("F", "interesting facts on / off"), ("N", "nerd mode"), ("i", "station details"), ("u", "update the station book"), ("Esc", "menu"), ("q", "quit"),
 ]
+DEDICATION = ("To my first best friend, my winter warrior, my dandelion eating sweet blue-eyed girl - pouncing through the Montana snow. "
+              "You taught me how to be selfless and love unconditionally and without reason. We miss you Shea Bay - we love you Mama Bear.")
+FRAME = ("t", "dt", "left", "right", "bass", "mid", "high", "beat", "volume", "muted", "dial", "noise", "on", "title", "name", "place", "clock", "freq", "quality", "speaker", "presets", "preset_on",
+         "sun", "pop", "talking", "tuned", "local", "lvl", "stereo", "sky", "temp")
 
 
 class App:
-    def __init__(self, term, engine, cat, cfg, start=None, sync=True):
+    def __init__(self, term, engine, cat, cfg, start=None, sync=True, painter=False):
         self.term, self.scr, self.eng, self.cat, self.cfg = term, term.screen if term else None, engine, cat, cfg
         self.world = cat.world
         self.c = Colors(cfg.get("theme", THEME_ORDER[0]), cfg.get("theme_background", True))
@@ -65,7 +74,7 @@ class App:
         self.msg, self.msg_until = "", 0.0
         self.t0 = self.now = time.monotonic()
         self.t, self.dt, self.fps_now = 0.0, 1 / 30, 0.0
-        self.fps = max(5, min(int(cfg.get("fps", 30)), 60))
+        self.fps = max(5, min(int(cfg.get("fps") or 40), 60))
         self.spec = Spectrum()
         self.lvl = np.zeros(128)
         self.cap = np.zeros(128)
@@ -83,7 +92,12 @@ class App:
         self.rx, self.rx_left = None, []                       # the shortwave receiver in use, and the next ones to try
         self.hunting, self.hunt_stop, self.hunt_at = "", threading.Event(), 0.0
         self.found = self.asked = self.asking = 0
-        self.fx_sel, self.fx_knob, self.fx_scene = 1, 0, 0
+        self.fx_sel, self.fx_knob, self.fx_scene = 2, 0, 0
+        self.globe.style = cfg.get("globe") if cfg.get("globe") in STYLES else STYLES[0]
+        self.desk, self.reel, self.nerd = Desk(), Reel(self.world), None
+        self.by_land, self.tape_rows = {}, []
+        self.mode, self.painter, self.studio, self.poke, self.use_painter = "dots", None, None, "", painter
+        self.set_mode(cfg.get("picture", "auto"))
         self.splash = 0.0 if not cfg.get("splash", True) else time.monotonic() + 2.2
         engine.volume = float(cfg.get("volume", 0.7))
         engine.static_on = bool(cfg.get("static", True))
@@ -97,7 +111,12 @@ class App:
         engine.fx.load(cfg.get("fx", {}))
         self.dj = DJ(engine.say, lambda m: self.q.put(("msg", m)))
         self.dj.talk = cfg.get("dj_talk", TALK[1]) if cfg.get("dj_talk") in TALK else TALK[1]
-        self.dj_asked = False
+        self.dj.manner = cfg.get("dj_manner") if cfg.get("dj_manner") in MANNER else MANNER[0]
+        self.dj.mic = cfg.get("dj_mic") if cfg.get("dj_mic") in MICS else MICS[0]
+        self.dj.tongues = bool(cfg.get("dj_tongues", True))
+        self.dj.extra = self.small_talk
+        engine.speak = self.dj.render
+        engine.sync = float(cfg.get("sync_ms", 0)) / 1000
         if cfg.get("dj", False):
             self.dj.on = True
             self.dj.clip("hello")
@@ -120,6 +139,9 @@ class App:
         if self.cur:
             self.cur = self.cat.by_id.get(self.cur.uuid, self.cur)
             self.band = [self.cat.by_id[s.uuid] for s in self.band if s.uuid in self.cat.by_id]
+        self.by_land = {}
+        for q in self.cat.stations:
+            self.by_land[q.cc] = self.by_land.get(q.cc, 0) + 1
         self.near_at = 0
         self.near = self.cat.nearby(self.globe.lat, self.globe.lon, 200)
 
@@ -139,6 +161,165 @@ class App:
             except Exception as e:  # noqa: BLE001 - shown to the user, the old list stays
                 self.q.put(("nosync", str(e)))
         threading.Thread(target=work, name="sync", daemon=True).start()
+
+    # ---- pictures ---------------------------------------------------------------------------------------------
+    def set_mode(self, want):
+        """How to draw: auto, pixels, dots, mosaic or blocks. Real pixels need a terminal that said yes."""
+        can = bool(getattr(self.term, "graphics", ""))
+        auto = "pixels" if can and not os.environ.get("SSH_CONNECTION") else "dots"
+        self.mode = auto if want not in gfx.MODES else "dots" if want == "pixels" and not (can and self.use_painter) else want
+        if self.mode == "pixels" and not self.use_painter:
+            self.mode = "dots"
+        self._paint(self.term.cell() if self.mode == "pixels" else 4)
+
+    spare = None                                                              # a painter still unpacking their brushes
+
+    def _paint(self, scale):
+        if not self.use_painter or self.painter and self.painter.scale == scale:
+            return
+        if self.spare:
+            self.spare.close()
+            self.spare = None
+        try:
+            new = Painter(scale)
+        except OSError:
+            self.use_painter = False
+            return
+        if self.painter and self.painter.alive:
+            self.spare = new                                                    # the old one works until the new one delivers
+        else:
+            self.painter = new
+
+    def picture(self, stage, y, x, h, w, cx):
+        """Draw a stage at a place on the screen. Returns its clickable spots."""
+        m = {"stage": stage, "mode": self.mode, "theme": (self.c.theme, self.c.use_bg), "how": getattr(self.term, "graphics", ""), "poke": self.poke,
+             "cx": dict({k: getattr(cx, k) for k in FRAME if hasattr(cx, k)}, w=w, h=h, y=0, x=0, station=cx.station and {k: getattr(cx.station, k) for k in ("cc", "lat", "lon", "name")}, rack=getattr(cx, "rack", None))}
+        p, s = self.painter, self.scr
+        if p and p.alive:
+            m["key"] = (stage, h, w, self.mode, m["theme"])
+            q = self.spare
+            if q and q.done:
+                p.close()
+                self.painter, self.spare = q, None
+                p = q
+            elif q and not q.alive:
+                self.spare = None
+            elif q:
+                q.ask(m)
+            if p.ask(m):
+                self.poke = ""
+            d = p.done
+            if d is None or d["key"] != m["key"]:
+                return []
+            if d["err"]:
+                s.put(y + h // 2, x + 2, fit("the painter dropped a brush: " + d["err"], w - 4, pad=False), self.c.warn)
+            ch = d["ch"]
+            if d["clusters"]:
+                for i, t in enumerate(d["clusters"], d["first"]):
+                    self.ids[i] = cluster(t)
+                d["clusters"] = []
+            if ch.max() >= CLUSTER0:                                              # accents that need two characters are numbered per process
+                ch = ch.copy()
+                for q in np.unique(ch[ch >= CLUSTER0]).tolist():
+                    ch[d["ch"] == q] = CLUSTER0 + self.ids.get(q - CLUSTER0, 0)
+            ys, xs = slice(y, y + h), slice(x, x + w)
+            s.ch[ys, xs], s.fg[ys, xs], s.bg[ys, xs] = ch, d["fg"], d["bg"]
+            if d["img"]:
+                self.pic = (d["img"], d["id"], y + d["at"][0], x + d["at"][1])
+            if p.ms > 90 and p.scale > 4 and p.frames > 40 and not self.spare:                      # too much for this machine: draw a little coarser
+                self._paint(p.scale - 2)
+            return [(a + y, b + x, c + y, d_ + x, act) for a, b, c, d_, act in d["hot"]]
+        if p:
+            self.painter, self.use_painter = None, False
+            if self.mode == "pixels":
+                self.mode = m["mode"] = "dots"
+        if self.studio is None:
+            self.studio = Studio(self.world)
+        self.poke = ""
+        return self.studio.paint(m, s, y, x)
+
+    ids = {}
+    pic = None
+
+    # ---- what Shea can say about where we are -------------------------------------------------------------------
+    def report(self, wait=False):
+        c = self.cur
+        if c is None or c.lat is None or c.src in ("spot", "demo") or not self.cfg.get("weather", True):
+            return None
+        return self.desk.get(c.lat, c.lon, c.cc, wait)
+
+    def small_talk(self):
+        r, c = self.report(), self.cur
+        if c is None:
+            return ""
+        if r and random.random() < 0.6:
+            return self.dj_line("snow") if r.code in SNOW and random.random() < 0.4 else r.spoken(c.city or self.world.countries.get(c.cc, "that part of the world"))
+        return "Did you know? " + random.choice(RADIO)
+
+    @staticmethod
+    def dj_line(kind):
+        from .dj import CLIPS
+        return random.choice([v for k, v in CLIPS.items() if k.startswith(kind)])
+
+    def say_weather(self):
+        if self.cur is None or self.cur.lat is None:
+            return self.flash("play a station somewhere first")
+        if not self.cfg.get("weather", True):
+            return self.flash("weather is off: Esc > Weather")
+
+        def work():
+            r = self.report(wait=True)
+            if r is None:
+                return self.q.put(("msg", "no weather report from there right now"))
+            self.q.put(("msg", f"{self.place(self.cur)}: {r.short}   (Open-Meteo.com)"))
+            self.dj.speak(r.spoken(self.cur.city or self.place(self.cur)))
+        threading.Thread(target=work, name="weather", daemon=True).start()
+
+    # ---- tapes -----------------------------------------------------------------------------------------------------
+    def keep_that(self):
+        try:
+            p = self.eng.keep(config.record_dir(self.cfg), float(self.cfg.get("keep_seconds", 60)))
+        except OSError as e:
+            return self.flash(f"cannot save: {e.strerror}")
+        if p:
+            self.dj.clip("keep")
+        self.flash(f"kept: {p}" if p else "nothing to keep yet", 7)
+
+    def open_tapes(self):
+        self.tape_rows = tapes.shelf(config.record_dir(self.cfg))
+        if not self.tape_rows:
+            return self.flash("no tapes yet: R records, K keeps the last minute", 6)
+        age = lambda t: datetime.fromtimestamp(t.at).strftime("%d %b %H:%M")  # noqa: E731
+        self.menu = [["Tapes", lambda: [(f"{age(t)}  {fit(t.title, 44, pad=False)}", f"{t.path.suffix[1:]} {t.size / 1e6:.1f} MB", lambda t=t: self.sub("Tape", lambda: self.tape_menu(t))) for t in self.tape_rows], 0]]
+
+    def tape_menu(self, t):
+        to = tapes.export_dir(self.cfg)
+
+        def out(kind):
+            def go():
+                self.menu.clear()
+                self.flash(f"exporting {t.title}.{kind}...", 30)
+
+                def work():
+                    try:
+                        self.q.put(("msg", f"exported: {tapes.export(t, kind, to)}"))
+                    except (OSError, ValueError) as e:
+                        self.q.put(("msg", f"export failed: {e}"))
+                threading.Thread(target=work, name="export", daemon=True).start()
+            return go
+
+        def play():
+            from .catalog import Station
+            self.menu.clear()
+            self.rx, self.rx_left, self.backup, self.band = None, [], [], []
+            self.cur = Station(f"tape-{t.path}", t.title, f"file:{t.path}", "", f"your recording,{t.station.lower()}", "", "", "", t.path.suffix[1:].upper(), 0, 0, 0, 0, None, None, 3, 0, "", 0, "tape", "")
+            self.eng.tune(self.cur.url, t.title)
+
+        def reveal():
+            self.menu.clear()
+            self.flash(f"{t.path}" if not tapes.reveal(t.path) else f"opened {t.path.parent}", 8)
+        name = str(to).replace(os.path.expanduser("~"), "~")
+        return [("Play it", "", play)] + [(f"Export as {k.upper()}", f"to {name}", out(k)) for k in tapes.FORMATS] + [("Open the folder", "", reveal), ("Show the path", "", lambda: (self.menu.clear(), self.flash(str(t.path), 15)))]
 
     # ---- playing -----------------------------------------------------------------------------------------------
     def play(self, s, band=None, backup=(), fly=True):
@@ -210,7 +391,7 @@ class App:
         if pool is None:
             by = {}
             for s in self.cat.stations:
-                if s.lat is not None and s.uuid not in self.cat.dead and s.src not in ("spot", "kiwi"):
+                if s.lat is not None and s.uuid not in self.cat.dead and s.src not in ("spot", "kiwi", "shea"):
                     by.setdefault(s.cc, []).append(s)
             if not by:
                 return
@@ -395,15 +576,19 @@ class App:
             except queue.Empty:
                 break
             if kind == "title" and self.cur:
-                self.cat.log_song(self.cur.name, v)
-                self.dj.song(v)
+                if self.cur.src not in ("tape", "shea"):
+                    self.cat.log_song(self.cur.name, v)
+                    self.dj.song(v)
                 if self.tab == SONGS:
                     self.set_tab(SONGS, keep=True)
             elif kind == "on" and self.cur:
-                self.cat.log_play(self.cur)
+                if self.cur.src != "tape":
+                    self.cat.log_play(self.cur)
                 c = self.cur
                 pl = "" if c.lat is None or c.src == "spot" else self.place(c)
-                self.dj.station(c.name.split(": ")[-1] if c.src in ("kiwi", "mic", "sea") else c.name, pl, oclock(self.world.local_time(c.tz)), c.src, self.eng.title)
+                self.report()
+                if c.src not in ("tape", "shea"):
+                    self.dj.station(c.name.split(": ")[-1] if c.src in ("kiwi", "mic", "sea") else c.name.split(", run by")[0], pl, oclock(self.world.local_time(c.tz)), c.src, self.eng.title, c.lang, c.cc)
                 if self.cur.src == "rb" and self.cfg.get("clicks", True):
                     threading.Thread(target=self.cat.dir.click, args=(self.cur.uuid,), daemon=True).start()
             elif kind == "fail" and self.cur and self.rx_left:
@@ -412,8 +597,9 @@ class App:
             elif kind == "found":
                 self.found += 1
             elif kind == "fail" and self.cur:
-                self.dj.clip("dead")
-                self.cat.mark_dead(self.cur, v)
+                if self.cur.src not in ("tape", "shea"):
+                    self.dj.clip("dead")
+                    self.cat.mark_dead(self.cur, v)
                 self.flash(f"{self.cur.name}: {v}", 6)
                 if self.backup:
                     nxt, rest = self.backup[0], self.backup[1:]
@@ -456,7 +642,7 @@ class App:
         elif cmd == "star":
             self.key("b")
         else:
-            self.key({"pause": " ", "next": "n", "prev": "p", "random": "r", "mute": "m", "live": "L", "record": "R", "off": "0"}.get(cmd, ""))
+            self.key({"pause": " ", "next": "n", "prev": "p", "random": "r", "mute": "m", "live": "L", "record": "R", "off": "0", "keep": "K"}.get(cmd, ""))
 
     def preset(self, n):
         s = self.cat.preset(n)
@@ -477,11 +663,11 @@ class App:
             return self.type_key(k)
         if self.menu:
             return self.menu_key(k)
-        if self.overlay == "eq" and self.eq_key(k):
-            return
         if self.overlay == "fx" and self.fx_key(k):
             return
-        if self.overlay and (self.overlay not in ("eq", "fx") or k in ("esc", "enter", "q")) and k != "C-c":
+        if self.overlay == "nerd" and k not in ("N", "esc", "q"):
+            pass
+        elif self.overlay and (self.overlay != "fx" or k in ("esc", "enter", "q")) and k != "C-c":
             self.overlay = ""
             return
         listy = self.focus == "list" and not self.full
@@ -570,10 +756,34 @@ class App:
             e.chain.set_speaker(SPEAKER_ORDER[(i + (1 if k == "t" else -1)) % len(SPEAKER_ORDER)])
             self.cfg["match_speaker"] = False
             self.flash(f"speaker: {e.chain.speaker}")
-        elif k == "e":
-            self.overlay = "" if self.overlay == "eq" else "eq"
-        elif k == "x":
-            self.overlay = "" if self.overlay == "fx" else "fx"
+        elif k in ("e", "x"):
+            self.overlay = "fx"
+            self.fx_sel = 0 if k == "e" else self.fx_sel or 2
+            self.fx_knob = 0
+        elif k == "N":
+            self.overlay = "nerd"
+        elif k == "G":
+            g.cycle()
+            self.stage = 0
+            self.flash(f"globe: {g.style}" + ("   spin it to shake up the snow" if g.style == "Snow globe" else ""))
+        elif k == "I":
+            modes = [q for q in gfx.MODES if q != "pixels" or (getattr(self.term, "graphics", "") and self.use_painter)]
+            self.cfg["picture"] = modes[(modes.index(self.mode) + 1) % len(modes)] if self.mode in modes else modes[0]
+            self.set_mode(self.cfg["picture"])
+            self.flash(f"pictures: {self.mode}" + ("" if "pixels" in modes else "   (this terminal cannot show real pixels: kitty, Ghostty, WezTerm and Konsole can)"), 6)
+        elif k == "F":
+            self.cfg["facts"] = not self.cfg.get("facts", True)
+        elif k == "W":
+            self.say_weather()
+        elif k == "d":
+            if self.dj.on:
+                self.dj.aside()
+            else:
+                self.flash(self.dj_line(random.choice(("love", "montana", "radio"))), 9)
+        elif k == "E":
+            self.open_tapes()
+        elif k == "K":
+            self.keep_that()
         elif k == "J":
             self.toggle_dj()
         elif k == "O":
@@ -700,53 +910,67 @@ class App:
                     self.query = q
                     self.set_tab(FIND)
 
-    def eq_key(self, k):
-        ch = self.eng.chain
-        if k in ("left", "right"):
-            self.eq_sel = (self.eq_sel + (1 if k == "right" else -1)) % 10
-        elif k in ("up", "down"):
-            g = list(ch.gains)
-            g[self.eq_sel] = max(-12, min(12, g[self.eq_sel] + (1 if k == "up" else -1)))
-            ch.set_gains(g)
-        elif k in ("p", "P"):
-            i = PRESET_ORDER.index(ch.preset) if ch.preset in PRESET_ORDER else -1
-            ch.set_preset(PRESET_ORDER[(i + (1 if k == "p" else -1)) % len(PRESET_ORDER)])
+    def fx_key(self, k):
+        rack, ch = self.eng.fx, self.eng.chain
+        eq = self.fx_sel == 0
+        f = None if eq else rack.fx[self.fx_sel - 1]
+        n = 10 if eq else len(f.PARAMS)
+        self.fx_knob = min(self.fx_knob, n - 1)
+        up = 1 if "up" in k else -1
+        if k in ("tab", "btab", "pgdn", "pgup"):
+            self.fx_sel, self.fx_knob = (self.fx_sel + (1 if k in ("tab", "pgdn") else -1)) % (len(rack.fx) + 1), 0
+        elif k in ("left", "right"):
+            self.fx_knob = (self.fx_knob + (1 if k == "right" else -1)) % n
+        elif k in ("up", "down", "S-up", "S-down"):
+            if eq:
+                g = list(ch.gains)
+                g[self.fx_knob] = max(-12, min(12, g[self.fx_knob] + up * (3 if k[0] == "S" else 1)))
+                ch.set_gains(g)
+            else:
+                key = f.PARAMS[self.fx_knob][0]
+                f.set_norm(key, f.norm(key) + 0.04 * up * (3 if k[0] == "S" else 1))
+                if not f.enabled:
+                    f.set_enabled(True)
+        elif k in ("o", " "):
+            if eq:                                                              # off remembers the curve, on brings it back
+                if any(ch.gains):
+                    self.eq_was = list(ch.gains)
+                    ch.set_gains([0] * 10)
+                else:
+                    ch.set_gains(getattr(self, "eq_was", [4, 3, 1, 0, 0, 0, 1, 2, 3, 3]))
+            else:
+                f.set_enabled(not f.enabled)
         elif k == "0":
-            ch.set_preset("Flat")
-        elif k == "e":
+            if eq:
+                ch.set_preset("Flat")
+            else:
+                f.reset_param(f.PARAMS[self.fx_knob][0])
+        elif k == "b":
+            rack.bypass = not rack.bypass
+        elif k in ("p", "P"):
+            d = 1 if k == "p" else -1
+            if eq:
+                i = PRESET_ORDER.index(ch.preset) if ch.preset in PRESET_ORDER else -1
+                ch.set_preset(PRESET_ORDER[(i + d) % len(PRESET_ORDER)])
+            else:
+                self.fx_scene = (self.fx_scene + d) % len(SCENES)
+                load_scene(rack, list(SCENES)[self.fx_scene])
+        elif k in ("x", "e"):
             self.overlay = ""
         else:
             return False
         return True
 
-    def fx_key(self, k):
-        rack = self.eng.fx
-        f = rack.fx[self.fx_sel]
-        n = len(f.PARAMS)
-        self.fx_knob = min(self.fx_knob, n - 1)
-        key = f.PARAMS[self.fx_knob][0]
-        if k in ("tab", "btab", "pgdn", "pgup"):
-            self.fx_sel, self.fx_knob = (self.fx_sel + (1 if k in ("tab", "pgdn") else -1)) % len(rack.fx), 0
-        elif k in ("left", "right"):
-            self.fx_knob = (self.fx_knob + (1 if k == "right" else -1)) % n
-        elif k in ("up", "down", "S-up", "S-down"):
-            f.set_norm(key, f.norm(key) + (0.04 if "up" in k else -0.04) * (3 if k[0] == "S" else 1))
-            if not f.enabled:
-                f.set_enabled(True)
-        elif k in ("o", " "):
-            f.set_enabled(not f.enabled)
-        elif k == "0":
-            f.reset_param(key)
-        elif k == "b":
-            rack.bypass = not rack.bypass
-        elif k in ("p", "P"):
-            self.fx_scene = (self.fx_scene + (1 if k == "p" else -1)) % len(SCENES)
-            load_scene(rack, list(SCENES)[self.fx_scene])
-        elif k == "x":
-            self.overlay = ""
-        else:
-            return False
-        return True
+    def rack_state(self):
+        rack, ch = self.eng.fx, self.eng.chain
+        units = [{"name": "EQ", "short": "EQ", "on": any(ch.gains), "bars": list(ch.gains), "desc": "10 bands, 12 dB either way", "meter": f"preset: {ch.preset}",
+                  "knobs": [(f"{f / 1000:g}k" if f >= 1000 else str(f), 0, f"{g:+.0f}") for f, g in zip(FREQS, ch.gains)]}]
+        for f in rack.fx:
+            units.append({"name": f.name, "short": f.short, "on": f.enabled, "desc": f.desc, "meter": f.meter() if f.enabled else "", "knobs": [(q[1], f.norm(q[0]), f.fmt(q[0])) for q in f.PARAMS],
+                          "spin": f.p.get("speed") if f.name == "Turntable" else None})
+        self.fx_knob = min(self.fx_knob, len(units[self.fx_sel]["knobs"]) - 1)
+        scene = "your own" if rack.any_on() and not self.fx_scene else list(SCENES)[self.fx_scene]
+        return {"units": units, "sel": self.fx_sel, "knob": self.fx_knob, "scene": scene, "bypass": rack.bypass}
 
     # ---- the Esc menu -----------------------------------------------------------------------------------------------------
     def toggle(self, key, default, apply=None):
@@ -764,18 +988,24 @@ class App:
         return [
             ("Back to the radio", "", lambda: self.menu.clear()),
             ("Stage", self.stages[self.stage], lambda: self.sub("Stage", lambda: [(n, "", lambda i=i: self.set_stage(i)) for i, n in enumerate(self.stages)], self.stage)),
+            ("Globe style", self.globe.style, lambda: self.sub("Globe style", lambda: [(n, "", lambda n=n: self.globe.cycle((STYLES.index(n) - STYLES.index(self.globe.style)))) for n in STYLES], STYLES.index(self.globe.style))),
+            ("Pictures", self.mode, lambda: self.key_now("I")),
             ("Theme", self.c.theme, lambda: self.sub("Theme", lambda: [(n, "", lambda n=n: self.c.set_theme(n)) for n in THEME_ORDER], THEME_ORDER.index(self.c.theme))),
             ("Theme background", "on" if self.c.use_bg else "off", lambda: self.c.set_use_bg(not self.c.use_bg)),
             ("Speaker", e.chain.speaker, lambda: self.sub("Speaker", lambda: [(n, "", lambda n=n: e.chain.set_speaker(n)) for n in SPEAKER_ORDER], SPEAKER_ORDER.index(e.chain.speaker))),
             ("Speaker follows the radio", self.onoff("match_speaker"), self.toggle("match_speaker", True)),
-            ("Equalizer", e.chain.preset, lambda: self.sub("Equalizer", lambda: [(n, "", lambda n=n: e.chain.set_preset(n)) for n in PRESET_ORDER], 0)),
-            ("Effects rack", "bypassed" if e.fx.bypass else ", ".join(f.name for f in e.fx.fx if f.enabled)[:26] or "clean",
-             lambda: self.sub("Effects", lambda: [(n, "", lambda n=n: load_scene(e.fx, n)) for n in SCENES], 0)),
+            ("Effects pedalboard", "bypassed" if e.fx.bypass else ", ".join(f.name for f in e.fx.fx if f.enabled)[:26] or "clean", lambda: (self.menu.clear(), setattr(self, "overlay", "fx"))),
+            ("Effects presets", "", lambda: self.sub("Effects", lambda: [(n, "", lambda n=n: self.scene(n)) for n in SCENES], self.fx_scene)),
+            ("Equalizer presets", e.chain.preset, lambda: self.sub("Equalizer", lambda: [(n, "", lambda n=n: e.chain.set_preset(n)) for n in PRESET_ORDER], 0)),
             ("DJ Shea", "on" if self.dj.on else "off", lambda: self.sub("DJ Shea", self.dj_menu, 0)),
             ("Even out station loudness", self.onoff("level"), self.toggle("level", True, lambda v: setattr(e.chain, "level_on", v))),
             ("Static between stations", self.onoff("static"), self.toggle("static", True, lambda v: setattr(e, "static_on", v))),
             ("Auto-tune when the globe stops", self.onoff("autotune"), self.toggle("autotune", True)),
             ("New file for every song", self.onoff("split_songs"), self.toggle("split_songs", True)),
+            ("Your tapes: play and export", "", self.open_tapes),
+            ("Nerd mode", "", lambda: self.key_now("N")),
+            ("Interesting facts", self.onoff("facts"), self.toggle("facts", True)),
+            ("Weather from the station's town", self.onoff("weather"), self.toggle("weather", True)),
             ("Sleep timer", f"{SLEEPS[self.sleep_i]} min" if self.sleep_i else "off", lambda: self.set_sleep(SLEEPS[(self.sleep_i + 1) % len(SLEEPS)])),
             ("Update the station book", self.sync_state or (f"{self.cat.age_days:.0f} days old" if self.cat.age_days < 9999 else "never updated"), self.start_sync),
             ("Stage follows the kind of station", self.onoff("match_stage", False), self.toggle("match_stage", False)),
@@ -783,17 +1013,34 @@ class App:
             ("Also list the Icecast directory", self.onoff("icecast", False), self.toggle("icecast", False)),
             ("Count my plays in the directory", self.onoff("clicks"), self.toggle("clicks", True)),
             ("Vote for this station", self.cur.name[:24] if self.cur and self.cur.src == "rb" else "", self.vote),
+            ("For Shea", "", lambda: (self.menu.clear(), setattr(self, "overlay", "shea"))),
             ("Help", "", lambda: (self.menu.clear(), setattr(self, "overlay", "help"))),
             ("Quit", "", lambda: setattr(self, "running", False)),
         ]
 
+    def scene(self, n):
+        self.fx_scene = list(SCENES).index(n)
+        load_scene(self.eng.fx, n)
+
+    def key_now(self, k):
+        self.menu.clear()
+        self.key(k)
+
     def dj_menu(self):
         d = self.dj
+
+        def turn(attr, options):
+            def act():
+                setattr(d, attr, options[(options.index(getattr(d, attr)) + 1) % len(options)])
+                self.cfg["dj_" + attr] = getattr(d, attr)
+            return act
 
         def talk():
             d.talk = self.cfg["dj_talk"] = TALK[(TALK.index(d.talk) + 1) % len(TALK)]
         have = next((n for n, h, ok in engines() if h and ok), "recorded lines only")
-        return [("In the booth", "on" if d.on else "off", self.toggle_dj), ("Announces", d.talk, talk), ("Voice", have, lambda: None),
+        return [("In the booth", "on" if d.on else "off", self.toggle_dj), ("Announces", d.talk, talk), ("Speaks in", d.manner, turn("manner", MANNER)), ("Microphone", d.mic, turn("mic", MICS)),
+                ("Uses the station's language", "on" if d.tongues else "off", lambda: (setattr(d, "tongues", not d.tongues), self.cfg.__setitem__("dj_tongues", d.tongues))),
+                ("A word from Shea", "d", lambda: self.key("d")), ("The weather there", "W", self.say_weather), ("Voice", have, lambda: None),
                 ("Fetch her voice", "one download", self.fetch_voice), ("Is this thing on?", "", lambda: d.clip("test") if d.on else self.toggle_dj())]
 
     def vote(self):
@@ -810,14 +1057,15 @@ class App:
         items = m[1]()
         if k in ("up", "down", "k", "j"):
             m[2] = (m[2] + (1 if k in ("down", "j") else -1)) % len(items)
-            if m[0] in ("Theme", "Speaker", "Equalizer", "Stage", "Effects"):          # live preview
+            if m[0] in ("Theme", "Speaker", "Equalizer", "Stage", "Effects", "Globe style"):          # live preview
                 items[m[2]][2]()
         elif k in ("pgup", "pgdn", "home", "end"):
             m[2] = max(0, min({"pgup": m[2] - 8, "pgdn": m[2] + 8, "home": 0, "end": 999}[k], len(items) - 1))
         elif k in ("enter", " ", "right"):
-            if len(self.menu) > 1 and m[0] != "DJ Shea":
+            if len(self.menu) > 1 and m[0] not in ("DJ Shea", "Tapes", "Tape"):
                 items[m[2]][2]()
-                self.menu.pop()
+                if self.menu:
+                    self.menu.pop()
             else:
                 items[m[2]][2]()
         elif k in ("esc", "left", "backspace", "q"):
@@ -848,9 +1096,9 @@ class App:
                 else:
                     self.menu.clear()
             return
-        if self.overlay == "fx":
-            return self.fx_mouse(kind, y, x)
-        if self.overlay and kind == "down" and self.overlay != "eq":
+        if self.overlay == "fx" and self.fx_mouse(kind, y, x):
+            return
+        if self.overlay and kind == "down" and self.overlay != "fx":
             self.overlay = ""
             return
         if self.drag and kind == "drag":
@@ -929,7 +1177,7 @@ class App:
                 elif act == "scan":
                     self.key("s")
                 elif act == "photo":
-                    self.radios[self.stage - 1].age = 99
+                    self.poke = "photo"
                 else:
                     self.command(act)
             return
@@ -986,9 +1234,8 @@ class App:
         goal = (self.bi % 41) / max(min(n - 1, 40), 1) if n > 1 else 0.5
         self.needle += (goal - self.needle) * min(self.dt * 5, 1)
         # meters
-        x = e.tap
         self.left, self.right = e.level()
-        raw = self.spec.bars(x.mean(axis=1), 128) if (self.left + self.right) > 1e-4 else np.zeros(128)
+        raw = self.spec.bars(e.view(self.spec.sizes[0]).mean(axis=1), 128, center=True) if (self.left + self.right) > 1e-4 else np.zeros(128)
         up, dn = 1 - math.exp(-self.dt * 45), 1 - math.exp(-self.dt * 10)
         self.lvl += (raw - self.lvl) * np.where(raw > self.lvl, up, dn)
         self.cap = np.maximum(self.cap - self.dt * 0.35, self.lvl)
@@ -1031,81 +1278,56 @@ class App:
         return y + 1, x + 2, h - 2, w - 4
 
     def draw_splash(self):
-        s = self.scr
-        p = Px(s.w, s.h)
-        left = max(self.splash - self.now, 0)
-        scenes.photo(p, scenes.album()[0], 1.0 + 0.05 * (2.2 - left), 0.5, 0.3, min((2.3 - left) * 2.5, 1, left * 3 + 0.15))
-        p.rect(0, p.h * 0.80, s.w, p.h, (0, 0, 0), alpha=0.55)
-        avg = p.show(s, 0, 0)
-        r = int(s.h * 0.86)
-        for i, (t, a) in enumerate((("S H E A r a d i o", self.c.text | BOLD), ("all the world, on one dial", self.c.curve & ~BOLD))):
-            x = (s.w - len(t)) // 2
-            s.put(min(r + i, s.h - 1), x, t, a)
-            s.bg[min(r + i, s.h - 1), x:x + len(t)] = avg[min(r + i, s.h - 1), x:x + len(t)]
+        cx = radios.RCtx()
+        cx.t, cx.left = self.t, max(self.splash - self.now, 0)
+        self.picture("splash", 0, 0, self.scr.h, self.scr.w, cx)
 
-    def draw_fx(self):
-        s, c, rack = self.scr, self.c, self.eng.fx
-        y, x, h, w = self.window(19, 84, "Effects rack", "BYPASSED" if rack.bypass else "scene: " + ("your own" if rack.any_on() and not self.fx_scene else list(SCENES)[self.fx_scene]))
-        self.lay["fx"] = []
-        cw = w // 5
-        for i, f in enumerate(rack.fx):                                       # the units, with their lamps
-            r, k = y + i // 5, x + i % 5 * cw
-            on = i == self.fx_sel
-            s.put(r, k, "\u25cf" if f.enabled else "\u25cb", (c.ok if not rack.bypass else c.warn) if f.enabled else c.faint)
-            s.put(r, k + 2, fit(f.name, cw - 3), c.accent if on else c.text, c.sel if on else None)
-            self.lay["fx"].append((r, k, r + 1, k + cw - 1, "unit", i))
-        f = rack.fx[self.fx_sel]
-        self.fx_knob = min(self.fx_knob, len(f.PARAMS) - 1)
-        s.put(y + 4, x, fit(f.desc, w), c.dim)
-        kh = h - 9
-        p = Px(w, max(kh, 3), (44, 46, 52))
-        p.rect(0, 0, w, p.h, (74, 78, 88) if f.enabled else (52, 54, 60), (34, 36, 42), r=1.5)
-        n = len(f.PARAMS)
-        kr = min(p.h * 0.36, w / n * 0.30)
-        for i, q in enumerate(f.PARAMS):
-            cx_, v = w * (i + 0.5) / n, f.norm(q[0])
-            for j in range(11):                                                # scale marks
-                a = (-135 + 27 * j) * math.pi / 180
-                p.line(cx_ + kr * 1.18 * math.sin(a), p.h / 2 - kr * 1.18 * math.cos(a), cx_ + kr * 1.34 * math.sin(a), p.h / 2 - kr * 1.34 * math.cos(a),
-                       (255, 190, 110) if j / 10 <= v + .01 and f.enabled else (104, 108, 118), 0.7)
-            if i == self.fx_knob:
-                p.glow(cx_, p.h / 2, kr * 1.9, (110, 170, 230), 0.5)
-            p.knob(cx_, p.h / 2, kr, (-135 + 270 * v) * math.pi / 180, ridges=14)
-        p.show(s, y + 5, x)
-        for i, q in enumerate(f.PARAMS):
-            k = x + int(w * (i + 0.5) / n)
-            on = i == self.fx_knob
-            for r, t, a in ((y + 5 + kh, q[1], c.accent if on else c.text), (y + 6 + kh, f.fmt(q[0]), c.accent if on else c.dim)):
-                s.put(r, k - len(t) // 2, t, a)
-            self.lay["fx"].append((y + 5, k - w // n // 2, y + 7 + kh, k + w // n // 2, "knob", i))
-        s.put(y + h - 1, x, fit("Tab unit  Left/Right knob  Up/Down turn  o on/off  0 reset  p scene  b bypass  Esc done", w, pad=False), c.dim)
+    def draw_shea(self):
+        lines = textwrap.wrap(DEDICATION, 60)
+        y, x, h, w = self.window(len(lines) + 4, 66, "For Shea", "")
+        for i, t in enumerate(lines[:h - 2]):
+            self.scr.put(y + 1 + i, x + (w - text_width(t)) // 2, t, self.c.text | BOLD)
 
     def fx_mouse(self, kind, y, x):
-        hit = next((q for q in self.lay.get("fx", ()) if q[0] <= y < q[2] and q[1] <= x < q[3]), None)
-        if kind == "up":
-            self.drag = None
-        elif kind == "drag" and self.drag and self.drag[0] == "fx":
-            f = self.eng.fx.fx[self.fx_sel]
-            key = f.PARAMS[self.fx_knob][0]
-            f.set_norm(key, f.norm(key) + (self.drag[1] - y) * 0.06 + (x - self.drag[2]) * 0.015)
-            self.drag = ["fx", y, x, True]
-        elif hit and kind == "down":
-            if hit[4] == "unit":
-                if self.fx_sel == hit[5]:
-                    self.fx_key("o")
-                self.fx_sel, self.fx_knob = hit[5], 0 if self.fx_sel != hit[5] else self.fx_knob
+        """True when the pedalboard used the event."""
+        if kind == "drag" and self.drag and self.drag[0] == "fx":
+            d = (self.drag[1] - y) + (x - self.drag[2]) * 0.25
+            if self.fx_sel == 0:
+                g = list(self.eng.chain.gains)
+                g[self.fx_knob] = max(-12, min(12, g[self.fx_knob] + (self.drag[1] - y) * 1.6))
+                self.eng.chain.set_gains(g)
             else:
-                self.fx_knob = hit[5]
+                f = self.eng.fx.fx[self.fx_sel - 1]
+                key = f.PARAMS[self.fx_knob][0]
+                f.set_norm(key, f.norm(key) + d * 0.06)
+            self.drag = ["fx", y, x, True]
+            return True
+        hit = next((a for y0, x0, y1, x1, a in self.hot if y0 <= y <= y1 and x0 <= x <= x1), "")
+        what, _, n = hit.partition("-")
+        if what == "knob" and kind in ("down", "wheelup", "wheeldown"):
+            self.fx_knob = int(n)
+            if kind == "down":
                 self.drag = ["fx", y, x, True]
-        elif hit and kind in ("wheelup", "wheeldown") and hit[4] == "knob":
-            self.fx_knob = hit[5]
-            self.fx_key("up" if kind == "wheelup" else "down")
-        elif kind == "down" and not hit:
-            self.overlay = ""
+            else:
+                self.fx_key("up" if kind == "wheelup" else "down")
+            return True
+        if what in ("unit", "stomp") and kind == "down":
+            self.fx_sel, self.fx_knob = int(n), 0
+            if what == "stomp":
+                self.fx_key("o")
+            return True
+        st = self.lay["stage"]
+        return st[0] <= y < st[0] + st[2] and st[1] <= x < st[1] + st[3] and kind != "up"
 
     def draw(self):
         s, c = self.scr, self.c
         s.clear(c.bg)
+        self.pic = None
+        self._draw(s, c)
+        if hasattr(self.term, "picture"):
+            self.term.picture(self.pic)
+
+    def _draw(self, s, c):
         W, H = s.w, s.h
         if self.splash and self.now < self.splash and W >= 30 and H >= 10:
             return self.draw_splash()
@@ -1118,7 +1340,14 @@ class App:
         if not self.full:
             side = max(36, min(int(self.cfg.get("side") or W * 0.36), W - 40, 90)) if W >= 90 else 0
         self.lay = {"side": side}
-        if W < 90 and not self.full and self.focus == "list":              # small terminals show one thing at a time
+        if self.overlay == "nerd":
+            if self.nerd is None:
+                from .nerd import Nerd
+                self.nerd = Nerd()
+            self.nerd.col.active.set()
+            self.lay["stage"], self.hot = (1, 0, 0, 0), []
+            self.nerd.draw(self, 1, 0, body, W)
+        elif W < 90 and not self.full and self.focus == "list" and self.overlay != "fx":              # small terminals show one thing at a time
             self.lay["stage"] = (1, 0, 0, 0)
             self.draw_browser(1, 0, body, W)
         else:
@@ -1129,7 +1358,9 @@ class App:
             self.draw_deck(1 + body, 0, deck, W)
         self.draw_header()
         self.draw_footer()
-        if self.overlay:
+        if self.nerd and self.overlay != "nerd":
+            self.nerd.col.active.clear()
+        if self.overlay not in ("", "fx", "nerd"):
             getattr(self, "draw_" + self.overlay)()
         if self.menu:
             self.draw_menu()
@@ -1193,11 +1424,11 @@ class App:
         if self.focus == "list" and not self.full:
             keys = (("Enter", "play"), ("Left/Right", "shelf"), ("/", "search"), ("*", "favorite"), ("Tab", "globe"), ("Space", "pause"), ("r", "random"), ("v", "stage"), ("Esc", "menu"), ("?", "help"))
         elif self.stage == 0:
-            keys = (("Arrows", "spin"), ("[ ]", "zoom"), ("Enter", "play"), ("g", "go to"), ("/", "search"), ("r", "random"), ("D", "dawn"), ("v", "radios"), ("Tab", "list"), ("Esc", "menu"), ("?", "help"))
+            keys = (("Arrows", "spin"), ("[ ]", "zoom"), ("Enter", "play"), ("g", "go to"), ("/", "search"), ("r", "random"), ("D", "dawn"), ("G", "style"), ("v", "stages"), ("Tab", "list"), ("Esc", "menu"), ("?", "help"))
         elif self.kiwi and self.stages[self.stage] == "Shortwave":
             keys = (("Left/Right", "tune the receiver"), ("Shift", "faster"), ("M", "mode"), ("g", "type a frequency, 7200 lsb"), ("n/p", "next spot"), ("w", "globe"), ("Esc", "menu"))
         else:
-            keys = (("Left/Right", "tune"), ("Up/Down", "volume"), ("1-9", "presets"), ("s", "scan"), ("t", "speaker"), ("x", "effects"), ("J", "DJ Shea"), ("v", "next stage"), ("w", "globe"), ("f", "full"), ("Esc", "menu"), ("?", "help"))
+            keys = (("Left/Right", "tune"), ("Up/Down", "volume"), ("1-9", "presets"), ("s", "scan"), ("t", "speaker"), ("x", "effects"), ("J", "DJ Shea"), ("I", "picture"), ("v", "next stage"), ("w", "globe"), ("f", "full"), ("Esc", "menu"), ("?", "help"))
         x = 1
         for k, t in keys:
             if x + len(k) + len(t) + 3 > s.w:
@@ -1215,6 +1446,14 @@ class App:
         self.lay["stage"] = (iy, ix, ih, iw)
         if ih < 3:
             return
+        if self.overlay == "fx":
+            cx = radios.RCtx()
+            cx.t, cx.rack = self.t, self.rack_state()
+            if iw < 40 or ih < 14:
+                s.put(iy + ih // 2, ix + 1, fit("the pedalboard needs a bigger window", iw - 2), c.dim)
+            else:
+                self.hot = self.picture("rack", iy, ix, ih, iw, cx)
+            return self.box(y, x, h, w, "Effects pedalboard", "x closes", True)
         if self.stage == 0:
             g = self.globe
             cc = self.world.country_at(g.lat, g.lon)
@@ -1224,12 +1463,17 @@ class App:
             hi = cc
             if self.focus == "list" and self.tab == LANDS and self.rows:
                 hi = self.rows[self.sel[LANDS]][2][3:]
-            g.draw(s, iy, ix, ih, iw, c, self.t, self.cur.i if self.on else -1, pick, hi, labels=True)
+            g.draw(s, iy, ix, ih, iw, c, self.t, self.cur.i if self.on else -1, pick, hi, labels=True, name=self.cur.name if self.on else "")
             where = self.world.countries.get(cc, "") if cc else "open water"
             if g.zoom > 2.5 and cc:
                 k = self.world.nearest_city(g.lat, g.lon)
                 where = k.name + ", " + self.world.countries.get(k.cc, where)
-            self.box(y, x, h, w, "Globe  " + where, f"{abs(g.lat):.1f}{'N' if g.lat >= 0 else 'S'} {abs(g.lon):.1f}{'E' if g.lon >= 0 else 'W'}  x{g.zoom:.1f}", hot)
+            self.box(y, x, h, w, ("Globe  " if g.style == "Map" else g.style + "  ") + where, "", hot)
+            spot = f" {abs(g.lat):05.2f}\u00b0 {'N' if g.lat >= 0 else 'S'}   {abs(g.lon):06.2f}\u00b0 {'E' if g.lon >= 0 else 'W'} "
+            if iw > len(spot) + 34:                                              # where the cross is, on a little brass plate
+                k = x + w - 3 - len(spot)
+                s.put(y, k - 8, f" x{g.zoom:.1f} ".rjust(7), c.dim)
+                s.put(y, k, spot, c.accent, mix(c.solid_bg, c.accent, 0.20))
             if self.near and ih > 12 and not self.typing:                      # what is under the cross right now
                 n = self.near[0]
                 d = float(distance_km(g.lat, g.lon, n.lat, n.lon))
@@ -1241,17 +1485,17 @@ class App:
         if (iw < 40 or ih < 11) and self.stage <= len(self.radios) or iw < 12 or ih < 4:
             s.put(iy + ih // 2, ix + 1, fit("this one needs a bigger window", iw - 2), c.dim)
         elif self.stage <= len(self.radios):
-            r = self.radios[self.stage - 1]
             cx = radios.RCtx()
-            cx.scr, cx.colors, cx.station = s, c, cu
-            cx.y, cx.x, cx.h, cx.w = iy, ix, ih, iw
-            cx.t, cx.dt, cx.lvl = self.t, self.dt, self.lvl
+            cx.station = cu
+            cx.t, cx.dt, cx.lvl = self.t, self.dt, self.lvl.astype(np.float32)
             cx.left, cx.right, cx.bass, cx.beat = self.left, self.right, self.bass, self.beat
             cx.mid, cx.high = float(self.lvl[42:98].mean()), float(self.lvl[98:].mean())
             cx.volume, cx.muted, cx.dial, cx.noise = e.volume, e.muted, self.needle, e.noise
             cx.on, cx.speaker = self.on, e.chain.speaker
             cx.freq = f"{87.5 + self.needle * 20.5:.2f}"
-            cx.stereo = e.tap
+            cx.stereo = e.view(2048) if name in ("Laboratory",) else None
+            rep = self.report() if self.on else None
+            cx.sky, cx.temp = (rep.code, rep.short) if rep else (-1, "")
             cx.talking = e.talking
             cx.presets = [q.name if q else "" for q in (self.cat.preset(j) for j in range(1, 10))]
             if self.kiwi:
@@ -1266,12 +1510,11 @@ class App:
                 near = self.world.by_name.get(norm(cu.city), []) if cu.city else []
                 cx.pop = max((k.pop for k in near if k.cc == cu.cc), default=0)
                 cx.preset_on = next((k for k, v in self.cat.presets.items() if v == cu.uuid), -1)
-            r.draw(cx)
-            self.hot = cx.hot
+            self.hot = self.picture(self.stage - 1, iy, ix, ih, iw, cx)
         else:
             v = self.stage - 1 - len(self.radios)
             lv, cp = self.levels(iw * 2)
-            ctx = visuals.Ctx(s.put, c, iy, ix, iw, ih, lv, self.t, self.dt, 48000, e.tap[-8192:].mean(axis=1), e.tap[-2048:])
+            ctx = visuals.Ctx(s.put, c, iy, ix, iw, ih, lv, self.t, self.dt, 48000, e.view(8192).mean(axis=1), e.view(2048))
             if v == 0:
                 visuals.draw_bars(ctx, "braille", lv, cp)
             else:
@@ -1370,13 +1613,26 @@ class App:
             gw = ih * 2 + 2
             m = Globe.__new__(Globe)
             m.__dict__.update(self.globe.__dict__)
+            m.style = "Map" if m.style == "Snow globe" else m.style
             m.zoom, m._grid_key, m._img_key = 1.0, getattr(self, "_mk", (None, None))[0], None
             m._grid = getattr(self, "_mg", None)
             m.draw(s, y + 1, x + 1, ih, gw, c, self.t, cu.i if cu and self.on else -1, stars=False, cross=False, labels=False, dots=False)
             self._mk, self._mg = (m._grid_key, None), m._grid
             left = x + gw + 2
-        sw = int(w * 0.36) if w > 76 else 0
-        tw = w - (left - x) - sw - 3
+        facts = w >= 118 and self.cfg.get("facts", True)
+        sw = int(w * (0.30 if facts else 0.36)) if w > 76 else 0
+        fw = min(max(int(w * 0.23), 28), 46) if facts else 0
+        tw = w - (left - x) - sw - fw - 3
+        if fw:
+            fx = x + w - 1 - sw - fw
+            for r in range(ih):
+                s.put(y + 1 + r, fx, "\u2502", c.faint)
+            s.put(y + 1, fx + 2, "Did you know?", c.curve)
+            fact = self.reel.get(self.t, cu if self.on else None, self.by_land)
+            rows = textwrap.wrap(fact, fw - 4)
+            for i, ln in enumerate(rows[: ih - 1]):
+                s.put(y + 2 + i, fx + 2, ln + ("..." if i == ih - 2 and len(rows) > ih - 1 else ""), c.text)
+            tw -= 1
         if cu is None:
             s.put(y + 1, left, fit("The whole world is on the air. Where to?", tw), c.text | BOLD)
             for i, ln in enumerate(("Spin the globe and stop anywhere to listen.", "Or press r for a random station, / to search,", "D for wherever it is morning right now.")[: ih - 2]):
@@ -1394,7 +1650,9 @@ class App:
             lt = self.world.local_time(cu.tz)
             alt = float(sun_altitude(cu.lat, cu.lon)) if cu.lat is not None else 0
             sky = "" if cu.lat is None else "daylight" if alt > 6 else "golden hour" if alt > -1 else "twilight" if alt > -12 else "night"
-            s.put(y + 3, left, fit(f"{self.place(cu)}   {lt.strftime('%a %H:%M')} there, {sky}", tw), c.curve & ~BOLD)
+            rep = self.report() if self.on else None
+            wx = f", {rep.short}" if rep else ""
+            s.put(y + 3, left, fit(f"{self.place(cu)}   {lt.strftime('%a %H:%M')}{', ' + sky if sky else ''}{wx}" if cu.src != "tape" else "your own recording", tw), c.curve & ~BOLD)
             if ih >= 6:
                 s.put(y + 4, left, fit(cu.tags.replace(",", ", ") or cu.lang or "no tags", tw), c.dim)
             yy = y + (5 if ih >= 6 else 4)
@@ -1487,26 +1745,10 @@ class App:
                 s.put(y + i, x, r[0], c.curve)
                 s.put(y + i, x + 14, fit(r[1], w - 14, pad=False), c.text)
 
-    def draw_eq(self):
-        s, c, ch = self.scr, self.c, self.eng.chain
-        y, x, h, w = self.window(17, 64, "Equalizer", f"{ch.preset}  (p preset, 0 flat)")
-        rows = h - 2
-        for i, (f, g) in enumerate(zip(FREQS, ch.gains)):
-            cx = x + 2 + i * 6
-            on = i == self.eq_sel
-            mid = rows // 2
-            k = int(round(-g / 12 * mid)) + mid
-            for r in range(rows):
-                lit = min(mid, k) <= r <= max(mid, k)
-                s.put(y + r, cx, "\u2502", c.at(1 - r / rows) if lit else c.faint)
-            s.put(y + min(max(k, 0), rows - 1), cx - 1, "\u2588\u2588\u2588", c.accent if on else c.text)
-            s.put(y + rows, cx - 1, f"{g:+.0f}", c.accent if on else c.dim)
-            s.put(y + rows + 1, cx - 1, f"{f / 1000:g}k" if f >= 1000 else str(f), c.accent if on else c.dim)
-
     # ---- main loop --------------------------------------------------------------------------------------------------------------------------------
     def save(self):
         self.cfg.update(theme=self.c.theme, theme_background=self.c.use_bg, stage=self.stages[self.stage], volume=round(self.eng.volume, 3), speaker=self.eng.chain.speaker,
-                        eq=self.eng.chain.gains, fx=self.eng.fx.state(), view=[round(self.globe.lat, 2), round(((self.globe.lon + 180) % 360) - 180, 2)], last=self.cur.uuid if self.cur else "")
+                        eq=self.eng.chain.gains, fx=self.eng.fx.state(), view=[round(self.globe.lat, 2), round(((self.globe.lon + 180) % 360) - 180, 2)], last=self.cur.uuid if self.cur else "", globe=self.globe.style)
         config.save(self.cfg)
 
     def handle(self, ev):
@@ -1543,4 +1785,9 @@ class App:
         self.sync_stop.set()
         if self.remote:
             self.remote.close()
+        for q in (self.painter, self.spare):
+            if q:
+                q.close()
+        if self.nerd:
+            self.nerd.close()
         self.save()

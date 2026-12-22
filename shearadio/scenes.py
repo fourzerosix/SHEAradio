@@ -5,10 +5,14 @@ import gzip
 import json
 import math
 import random
+import re
+import subprocess
 import zlib
 
 import numpy as np
+from scipy.ndimage import uniform_filter1d
 
+from .audio import find_ffmpeg
 from .geo import DATA, RAD, sun_position
 from .gfx import SS, C, Px
 from .radios import TAU, Radio, sky
@@ -19,89 +23,127 @@ def seeded(cx, salt=""):
     return random.Random(zlib.crc32(((cx.place or "home") + salt).encode()))
 
 
-def husky(p, x, y, s=1.0, t=0.0, mode="run", light=1.0, face=1, phones=False, beat=0.0):
-    """Shea. (x, y) is the ground under the middle, s the size, t the phase of the stride. mode: run, stand, lie, sit."""
-    k = lambda c: C(c) * (0.35 + 0.65 * light)  # noqa: E731
-    dark, grey, white, pink, ice = k((46, 49, 60)), k((112, 112, 122)), k((240, 242, 246)), k((220, 172, 166)), C((120, 200, 255)) * (0.6 + 0.4 * light)
+_SPRITES = {}
+DARK, SADDLE, GREY, SNOW, ICE = (43, 46, 57), (66, 69, 82), (122, 124, 136), (243, 245, 249), (118, 200, 255)
 
-    def X(v):
-        return x + v * s * face
 
-    def L(a, b, c, d, col, w):
-        p.line(X(a), y + b * s, X(c), y + d * s, col, w * s)
+def husky(p, x, y, s=1.0, t=0.0, mode="run", light=1.0, face=1, phones=False, beat=0.0, blink=False):
+    """Shea. (x, y) is the ground under the middle, s the size, t the phase of the stride. mode: run, stand, lie, sit.
+    Every pose is drawn once and kept."""
+    n = {"run": 20, "stand": 1}.get(mode, 12)
+    i = int(t / TAU * n) % n
+    key = (mode, round(s * SS), i, phones, blink, round(beat * 2))
+    if key not in _SPRITES:
+        if len(_SPRITES) > 90:
+            _SPRITES.clear()
+        _SPRITES[key] = _shea(max(round(s * SS), 1) / SS, i * TAU / n, mode, phones, round(beat * 2) / 2, blink)
+    img, m, ox, oy = _SPRITES[key]
+    if face < 0:
+        img, m, ox = img[:, ::-1], m[:, ::-1], img.shape[1] / SS - ox
+    p.paste(img * (0.30 + 0.70 * light), x - ox, y - oy, m)
 
-    def D(a, b, r, col, sy=1.0, col2=None, rot=0.0):
-        p.disc(X(a), y + b * s, r * s, col, col2, sy=sy, rot=rot * face)
 
-    if mode == "lie":
-        L(-9, -1.2, -12.5, -2.6, dark, 2.6)
-        L(-12.5, -2.6, -14.5, -1.2, white, 2.2)
-        D(-3, -3.6, 8.2, dark, .48, grey)
-        D(-1, -1.9, 7.6, white, .24)
-        D(-6.2, -2.4, 3.2, grey, .8)
-        L(4, -1.0, 11.5, -0.9, white, 1.8)
-        hx, hy = 8.6, -4.6 + 0.25 * math.sin(t * 0.8)
-    elif mode == "sit":
-        D(-3.2, -3.6, 4.4, dark, .85, grey)
-        L(-6, -1.2, -9.5, -1.4, grey, 2.2)
-        p.poly([(X(-6.4), y - 2 * s), (X(-1.5), y - 13 * s), (X(3.6), y - 12 * s), (X(3.4), y - 0.4 * s)], dark, grey)
-        D(1.6, -7.6, 2.7, white, 1.55)
-        L(2.4, -6, 2.8, -0.6, white, 1.7)
-        L(0.6, -6, 0.8, -0.6, white, 1.6)
-        L(-3, -0.8, 1.4, -0.7, white, 1.6)
-        hx, hy = 2.2, -15.6
-    else:
+def _shea(s, t, mode, phones, beat, blink):
+    p = Px(int(46 * s) + 3, int(16 * s) + 2, DARK)
+    p.m = np.zeros(p.a.shape[:2], np.float32)
+    ox, oy = p.w * 0.5, p.h - 1.6 * s
+    Q = lambda pts: [(ox + a * s, oy + b * s) for a, b in pts]  # noqa: E731
+    far = lambda c: tuple(v * 0.62 for v in c)  # noqa: E731
+
+    def tuft(pts, c, sh=0.7):
+        p.curve(Q(pts), c, shade=sh, soft=0.9 * s)
+
+    breath = math.sin(t) * 0.12
+    if mode in ("run", "stand"):
         run = mode == "run"
-        bob = abs(math.sin(t)) * (0.9 if run else 0)
-        y -= bob * s
-        a = 4.6 if run else 0
-        legs = ((-6, 0.0), (6, math.pi * 0.9), (-5, math.pi), (5.2, TAU * 0.95))
-        for i, (lx, ph) in enumerate(legs):
-            sw = math.sin(t + ph) * a
-            lift = max(math.cos(t + ph), 0) * (2.2 if run else 0)
-            c = white if i > 1 else white * 0.66
-            kx = lx + sw * 0.35 + (0.9 if lx < 0 else -0.2)
-            L(lx, -7, kx, -3.9, (dark if lx < 0 else grey) if i > 1 else dark * 0.8, 2.6)
-            L(kx, -4.2, lx + sw, bob - 0.7 - lift, c, 1.7)
-            L(lx + sw, bob - 0.7 - lift, lx + sw + 0.9, bob - 0.7 - lift, c, 1.4)
-        w = math.sin(t * 0.5) * 0.5
-        tail = [(-7.4, -10.2), (-9.8, -12.0), (-10.9 + w * .3, -14.4), (-10.2 + w * .6, -16.8), (-8.0 + w, -17.8), (-5.8 + w, -16.8)]   # curled over the back
-        for i, ((a0, b0), (a1, b1)) in enumerate(zip(tail, tail[1:])):
-            L(a0, b0, a1, b1, (dark, dark, grey, white * .92, white)[i], (2.8, 3.1, 3.2, 3.0, 2.6)[i])
-        D(-0.3, -9.2, 8.9, dark, .42, grey)
-        D(0.4, -7.3, 7.6, white, .25)
-        D(-6, -8.3, 3.4, dark, .95, grey)
-        p.poly([(X(3.6), y - 12.2 * s), (X(8.0), y - 16.4 * s), (X(11.4), y - 11.8 * s), (X(7.6), y - 6.2 * s)], dark, grey)
-        D(8.2, -9.2, 2.6, white, 1.35)
-        hx, hy = 10.4, -15.0 + (0.5 * math.sin(t * 2) if run else 0)
-    # the head: dark cap, white mask, blue eye
-    if mode == "sit":
-        hy += beat * 0.5
-    for ex, back in ((-2.2, True), (0.6, False)):                              # ears
-        e = dark if not back else dark * 0.8
-        p.poly([(X(hx + ex - 1.5), y + (hy - 1.8) * s), (X(hx + ex - 0.2), y + (hy - 6.3) * s), (X(hx + ex + 1.8), y + (hy - 2.2) * s)], e)
-        if not back:
-            p.poly([(X(hx + ex - 0.6), y + (hy - 2.4) * s), (X(hx + ex - 0.05), y + (hy - 5.0) * s), (X(hx + ex + 1.0), y + (hy - 2.5) * s)], pink)
-    D(hx - 0.4, hy - 0.1, 3.7, dark)
-    D(hx + 0.5, hy + 1.1, 3.1, white, .86)
-    D(hx + 1.7, hy - 1.0, 1.5, white)                                           # the brow spot every husky has
-    L(hx + 2.0, hy + 1.2, hx + 5.6, hy + 1.7, white, 2.9)
-    L(hx + 0.2, hy - 2.7, hx + 3.0, hy - 1.7, dark, 1.4)
-    L(hx + 3.2, hy - 0.4, hx + 5.6, hy + 0.5, k((186, 188, 198)), 0.6)
-    D(hx + 6.7, hy + 0.9, 1.0, k((16, 16, 20)))
-    L(hx + 3.6, hy + 2.6, hx + 5.8, hy + 2.5, k((90, 80, 84)), 0.4)
-    if s > 0.8:
-        D(hx + 1.9, hy - 0.3, 1.0, k((20, 22, 28)))
-        D(hx + 2.05, hy - 0.3, 0.68, ice)
-        if s > 1.6:
-            D(hx + 2.1, hy - 0.3, 0.3, (10, 14, 24))
-            D(hx + 2.3, hy - 0.55, 0.16, (255, 255, 255))
-    if mode == "run" and s > 0.9 and math.sin(t * 0.21) > -0.2:
-        L(hx + 4.0, hy + 3.0, hx + 4.8, hy + 4.0, k((236, 120, 130)), 1.0)
+        bob = abs(math.sin(t)) * 0.8 * run
+        A = 4.4 * run
+        wag = math.sin(t) * 0.5 * run
+
+        def leg(x0, y0, ph, hind, shade):
+            sw, lift = math.sin(t + ph) * A, max(math.cos(t + ph), 0) * 2.4 * run
+            fx, fy = x0 + sw + (0.6 if hind else 0.2), -0.75 - lift
+            upper, lower = (DARK if hind else SADDLE), SNOW
+            up, lo = (upper, lower) if not shade else (far(upper), far(lower))
+            if hind:
+                knee, hock = (x0 + 1.5 + sw * 0.30, y0 + 3.4 - bob), (x0 - 1.0 + sw * 0.72, -3.2 - lift * 1.0)
+                p.limb(Q([(x0, y0 - bob), knee, hock]), [5.4 * s, 3.3 * s, 1.7 * s], up, lo if shade else GREY, shade=0.6)
+                p.limb(Q([hock, (fx, fy)]), [1.7 * s, 1.45 * s], lo, shade=0.4)
+            else:
+                elbow = (x0 - 0.2 + sw * 0.38, y0 + 4.3 - bob - lift * 0.35)
+                p.limb(Q([(x0, y0 - bob), elbow]), [4.0 * s, 2.2 * s], up, lo if shade else GREY, shade=0.6)
+                p.limb(Q([elbow, (elbow[0] * 0.4 + fx * 0.6 - 0.2, (elbow[1] + fy) / 2 - lift * 0.2), (fx, fy)]), [2.2 * s, 1.6 * s, 1.5 * s], lo, shade=0.4)
+            p.limb(Q([(fx - 0.2, fy + 0.1), (fx + 1.2, fy + 0.2)]), [1.5 * s, 1.15 * s], lo, shade=0.5)
+
+        leg(-6.4, -9.2, math.pi * 1.02, True, True)
+        leg(5.4, -8.6, math.pi * 0.05, False, True)
+        tail = [(-9.4, -11.6 - bob), (-11.6, -14.0 - bob), (-11.4 + wag, -17.4 - bob), (-8.6 + wag, -19.0 - bob), (-5.6 + wag, -17.6 - bob)]   # the plume, curled over the back
+        p.limb(Q(tail), [2.4 * s, 3.9 * s, 4.7 * s, 4.4 * s, 1.7 * s], DARK, SADDLE, shade=1.0, soft=s)
+        p.limb(Q([(a * 0.97 - 0.1, b + 1.1) for a, b in tail[2:]] + [(-4.7 + wag, -16.4 - bob)]), [1.2 * s, 2.7 * s, 2.6 * s, 0.8 * s], SNOW, shade=0.7, soft=s)
+        up = [(-10.2, -10.6), (-8.6, -12.6), (-3.8, -13.5), (1.6, -13.2), (5.0, -14.4), (7.4, -17.2), (10.8, -16.4), (11.4, -12.2), (9.6, -7.6), (5.4, -6.0), (0, -6.7), (-4.8, -7.7), (-8.8, -7.0)]
+        p.curve(Q([(a, b - bob) for a, b in up]), DARK, GREY, shade=0.9, soft=1.2 * s)
+        p.curve(Q([(a, b - bob) for a, b in ((-7.8, -12.3), (-3.6, -13.2), (1.6, -12.9), (4.8, -13.6), (3.6, -11.4), (-2, -11.0), (-7, -10.8))]), DARK, alpha=0.75)
+        p.curve(Q([(a, b - bob) for a, b in ((10.7, -14.6), (11.6, -12.0), (10.0, -7.6), (5.6, -5.9), (0, -6.5), (-4.6, -7.5), (-2.6, -8.8), (2.4, -8.5), (6.4, -10.2), (8.4, -13.2))]), SNOW, (214, 219, 230), shade=0.8, soft=s)
+        leg(-7.2, -9.4, 0.0, True, False)
+        leg(6.2, -8.8, math.pi * 1.0, False, False)
+        hx, hy, tilt = 11.2, -17.6 - bob + math.sin(t * 2) * 0.25 * run, 0.0
+    elif mode == "lie":
+        p.limb(Q([(-8.6, -2.0), (-12.6, -2.9), (-15.6, -1.9), (-15.4, -0.9)]), [2.4 * s, 3.4 * s, 3.2 * s, 1.4 * s], DARK, SADDLE, shade=0.8, soft=s)
+        p.limb(Q([(-13.8, -1.6), (-16.2, -1.2)]), [1.6 * s, 1.6 * s], SNOW, shade=0.5)
+        b = breath * 2
+        p.curve(Q([(-10.6, -2.6), (-9.6, -6.2 - b), (-5.0, -8.0 - b), (0.6, -7.6 - b), (4.8, -8.2), (8.0, -6.8), (8.8, -2.6), (4.0, -0.5), (-4.0, -0.4), (-9.6, -0.5)]), DARK, GREY, shade=0.9, soft=1.3 * s)
+        p.curve(Q([(-10.0, -1.6), (-8.2, -5.0), (-4.6, -4.6), (-3.0, -1.6), (-4.2, -0.2), (-8.6, -0.1)]), SADDLE, GREY, shade=0.9, soft=s)
+        p.curve(Q([(2.0, -2.0), (5.0, -4.6), (8.6, -4.8), (9.0, -1.6), (5.0, -0.4)]), SNOW, shade=0.7, soft=s)
+        p.limb(Q([(-6.0, -0.9), (-2.4, -0.8)]), [1.7 * s, 1.5 * s], SNOW, shade=0.5)
+        p.limb(Q([(5.0, -1.3), (10.0, -1.0), (13.2, -0.9)]), [2.5 * s, 1.9 * s, 1.7 * s], SNOW, shade=0.5)
+        hx, hy, tilt = 9.6, -5.4 + breath, 0.10
+    else:                                                                    # sitting up straight
+        p.limb(Q([(-6.0, -1.3), (-9.6, -1.5), (-11.8, -3.0)]), [2.6 * s, 3.4 * s, 1.6 * s], DARK, GREY, shade=0.8, soft=s)
+        p.limb(Q([(-10.4, -2.0), (-12.0, -3.4)]), [1.8 * s, 1.1 * s], SNOW, shade=0.5)
+        p.curve(Q([(-6.8, -1.0), (-7.4, -4.8), (-5.6, -9.0), (-2.6, -13.2), (-0.6, -16.8), (3.8, -17.0), (5.0, -13.4), (4.6, -8.0), (3.6, -2.4), (0.4, -0.4), (-4.0, -0.2)]), DARK, GREY, shade=0.9, soft=1.3 * s)
+        p.curve(Q([(-6.4, -1.2), (-6.4, -4.6), (-3.4, -6.4), (-0.6, -4.8), (-0.4, -1.4), (-3.0, -0.2)]), SADDLE, GREY, shade=1.0, soft=s)
+        p.limb(Q([(-3.8, -0.8), (0.6, -0.7)]), [1.9 * s, 1.6 * s], SNOW, shade=0.5)
+        p.limb(Q([(1.4, -8.0), (1.2, -4.0), (1.6, -0.9), (2.4, -0.7)]), [2.6 * s, 1.8 * s, 1.6 * s, 1.5 * s], far(SNOW), shade=0.4)
+        b = breath * 1.5
+        p.curve(Q([(1.0, -14.6), (4.6, -15.0), (5.7 + b, -12.0), (5.0 + b, -8.4), (3.2, -6.2), (1.2, -8.0), (0.4, -11.6)]), SNOW, (218, 222, 232), shade=0.9, soft=s)
+        for q in range(4):                                                     # a few licks of chest fur
+            p.limb(Q([(1.8 + q * 0.8, -12.6 + q * 0.9), (2.0 + q * 0.8, -10.8 + q * 0.9)]), [0.34 * s, 0.1 * s], (188, 194, 208), alpha=0.8)
+        p.limb(Q([(3.0, -8.4), (3.2, -4.4), (3.0, -0.9), (4.0, -0.7)]), [2.9 * s, 2.0 * s, 1.7 * s, 1.6 * s], SNOW, shade=0.5)
+        hx, hy, tilt = 3.4, -18.4 + beat * 0.5, 0.0
+
+    ct, st = math.cos(tilt), math.sin(tilt)
+    F = lambda pts: Q([(hx + a * ct - b * st, hy + a * st + b * ct) for a, b in pts])  # noqa: E731
+    hollow = (214, 168, 164)
+    p.curve(F([(0.6, -1.8), (1.4, -4.4), (2.2, -6.0), (3.0, -4.2), (3.4, -1.6)]), far(DARK), shade=0.4)                 # far ear
+    p.curve(F([(-2.9, 1.8), (-3.1, -0.6), (-1.9, -2.6), (0.6, -3.3), (2.8, -2.5), (4.0, -1.2), (4.4, 0.6), (2.0, 2.8), (-0.8, 3.4)]), DARK, SADDLE, shade=0.8, soft=0.9 * s)
+    p.curve(F([(-1.5, 3.0), (-1.7, 0.6), (-0.6, -0.5), (0.9, -0.2), (1.9, -1.7), (3.1, -1.4), (3.9, -0.5), (6.2, 0.3), (7.9, 0.7), (8.4, 1.5), (7.8, 2.5), (5.2, 2.9), (3.0, 3.6), (0.4, 4.2)]), SNOW, (222, 226, 235), shade=0.8, soft=0.8 * s)
+    p.curve(F([(2.6, -2.2), (4.2, -0.9), (6.8, 0.1), (7.6, 0.6), (6.4, 0.75), (4.0, 0.2), (2.6, -0.9)]), GREY, (170, 172, 182), alpha=0.75)        # the stripe down the muzzle
+    p.curve(F([(-2.6, -1.6), (-2.3, -4.6), (-1.6, -6.9), (-0.4, -5.2), (0.9, -2.5), (-0.8, -1.6)]), DARK, shade=0.6, soft=0.5 * s)      # near ear
+    p.curve(F([(-1.7, -2.3), (-1.7, -4.3), (-1.35, -5.5), (-0.5, -4.2), (0.1, -2.6)]), hollow, (150, 112, 112))
+    p.curve(F([(7.4, 0.35), (8.5, 0.35), (8.9, 0.95), (8.3, 1.6), (7.6, 1.35)]), (20, 20, 25), shade=0.5)                  # nose
+    p.limb(F([(7.9, 1.7), (7.0, 2.35), (5.4, 2.2), (4.3, 1.95)]), [0.22 * s, 0.34 * s, 0.3 * s, 0.1 * s], (70, 62, 70))      # half a smile
+    if mode == "run" and math.sin(t) > -0.3:
+        p.curve(F([(5.0, 2.2), (6.4, 2.3), (6.5, 3.6), (5.7, 4.3), (5.1, 3.4)]), (238, 124, 136), (206, 92, 108))
+    e = F([(2.75, 0.05)])[0]
+    if blink or mode == "lie" and t > 4.5:
+        p.limb(F([(1.9, 0.1), (2.7, 0.35), (3.6, 0.2)]), [0.2 * s, 0.32 * s, 0.2 * s], (28, 28, 34))
+    else:
+        p.curve(F([(1.75, 0.15), (2.45, -0.72), (3.25, -0.62), (3.8, 0.2), (3.0, 0.78), (2.2, 0.72)]), (22, 23, 30))
+        p.disc(e[0], e[1], 0.58 * s, (150, 214, 255), (206, 238, 255))
+        p.ring(e[0], e[1], 0.55 * s, 0.12 * s, (58, 120, 176), alpha=0.8)
+        p.disc(e[0] + 0.04 * s, e[1], 0.25 * s, (8, 12, 22))
+        p.curve(F([(1.6, 0.05), (2.4, -0.95), (3.4, -0.80), (4.0, 0.15), (3.1, -0.28), (2.4, -0.30)]), (22, 23, 30))         # a soft upper lid
+        p.disc(e[0] + 0.22 * s, e[1] - 0.12 * s, 0.13 * s, (255, 255, 255))
     if phones:
-        p.path([(X(hx - 1.7), y + (hy - 0.4) * s), (X(hx - 1.5), y + (hy - 3.4) * s), (X(hx - 0.7), y + (hy - 4.2) * s)], k((210, 214, 222)), 0.9 * s)
-        p.disc(X(hx - 1.7), y + (hy + 0.5) * s, 1.75 * s, k((232, 72, 62)), k((140, 28, 28)))
-        p.disc(X(hx - 1.7), y + (hy + 0.5) * s, 0.85 * s, k((250, 214, 160)))
+        p.limb(F([(-1.5, 1.2), (-1.9, -1.6), (-0.6, -4.3), (1.0, -4.4)]), [0.8 * s, 0.8 * s, 0.8 * s, 0.6 * s], (206, 210, 220), (120, 124, 136), shade=0.5)
+        c = F([(-1.4, 1.5)])[0]
+        p.disc(c[0], c[1], 2.0 * s, (238, 78, 66), (140, 28, 30), bevel=True)
+        p.disc(c[0], c[1], 1.05 * s, (255, 222, 170), (214, 150, 96), bevel=True)
+    rng = np.random.default_rng(4)                                               # fur: fine streaks that lie along the coat
+    fur = uniform_filter1d(rng.normal(0, 1, p.m.shape).astype(np.float32), max(int(1.3 * s * SS), 2), axis=1)
+    fur = uniform_filter1d(fur, max(int(0.16 * s * SS), 1), axis=0)
+    p.a = np.clip(p.a * (1 + fur / (fur.std() + 1e-6) * 0.055)[..., None], 0, 255)
+    return p.a, p.m, ox, oy
 
 
 def stars(p, cx, h, n=None, seed=9, k=1.0):
@@ -134,6 +176,27 @@ def pine(p, x, y, h, c, snow=None):
             p.poly([(x - w * 0.62, b - h * 0.11), (x, b - h * 0.36), (x + w * 0.2, b - h * 0.20)], snow, alpha=0.85)
 
 
+def outside(p, cx, x0=0, y0=0, x1=None, y1=None):
+    """If it is raining or snowing where the station is, it does so here too."""
+    from .weather import FOG, RAIN, SNOW
+    k = getattr(cx, "sky", -1)
+    x1, y1 = x1 or p.w, y1 or p.h
+    w, h = x1 - x0, y1 - y0
+    if k in RAIN or k in SNOW:
+        n = int(w * h / (30 if k in (65, 75, 82, 86, 95, 96, 99) else 55))
+        r = np.random.default_rng(11)
+        a, b, z = r.random(n), r.random(n), r.random(n)
+        if k in SNOW:
+            p.dots(x0 + (a * w + 3 * np.sin(cx.t * .7 + z * 30)) % w, y0 + (b * h + cx.t * (4 + 9 * z)) % h, (225, 233, 250), .35 + .6 * z)
+        else:
+            for q, v, f in zip((a * w - cx.t * 7) % w, (b * h + cx.t * (60 + 50 * z)) % h, z):
+                p.line(x0 + q, y0 + v, x0 + q - .5 - .4 * f, min(y0 + v + 2.5 + 2 * f, y1), (170, 190, 220), .22, .22 + .3 * f)
+            if k >= 95 and math.sin(cx.t * 1.7) * math.sin(cx.t * 0.53) > .93:
+                p.a *= 1.8
+    elif k in FOG:
+        p.rect(x0, y0 + h * .3, x1, y1, (150, 158, 170), alpha=.28)
+
+
 def caption(cx, y, dim=False):
     """Station, song and place in the middle of the picture."""
     if not cx.on:
@@ -147,20 +210,34 @@ def caption(cx, y, dim=False):
 
 
 # ---- Shea ---------------------------------------------------------------------------------------------------------------------
-_album = None
+_album = {}
+PHOTOS = 7
 
 
-def album():
-    global _album
-    if _album is None:
-        b = gzip.decompress((DATA / "shea.bin.gz").read_bytes())
-        n = int.from_bytes(b[:4], "big")
-        meta, off, _album = json.loads(b[4:4 + n]), 4 + n, []
-        for _, w, h in meta:
-            x = np.frombuffer(b, np.uint8, w * h * 3, off).reshape(h, w, 3)
-            _album.append(np.cumsum(x, axis=1, dtype=np.uint8).astype(np.float32))
-            off += w * h * 3
-    return _album
+def album(i=0):
+    """Photo number i as an array: the sharp one through ffmpeg, or the small one that needs nothing."""
+    i %= PHOTOS
+    if i not in _album:
+        got, ff = None, find_ffmpeg()
+        if ff and SS > 2:
+            try:
+                r = subprocess.run([ff, "-nostdin", "-v", "error", "-i", str(DATA / "shea" / f"{i}.jpg"), "-f", "image2pipe", "-c:v", "ppm", "-"], capture_output=True, timeout=10).stdout
+                m = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", r)
+                got = np.frombuffer(r, np.uint8, offset=m.end()).reshape(int(m[2]), int(m[1]), 3).astype(np.float32)
+            except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
+                got = None
+        _album[i] = got if got is not None else _small(i)
+    return _album[i]
+
+
+def _small(i):
+    b = gzip.decompress((DATA / "shea.bin.gz").read_bytes())
+    n = int.from_bytes(b[:4], "big")
+    meta, off = json.loads(b[4:4 + n]), 4 + n
+    for _, w, h in meta[:i]:
+        off += w * h * 3
+    _, w, h = meta[i]
+    return np.cumsum(np.frombuffer(b, np.uint8, w * h * 3, off).reshape(h, w, 3), axis=1, dtype=np.uint8).astype(np.float32)
 
 
 def photo(p, img, zoom=1.0, px=0.5, py=0.4, dim=1.0):
@@ -189,14 +266,16 @@ class Shea(Radio):
         super().__init__()
         self.i, self.age, self.p = 0, 0.0, None
 
+    def poke(self, what):
+        self.age = 99
+
     def draw(self, cx):
-        pics = album()
         self.age += cx.dt
         if self.age > 14:
-            self.i, self.age = (self.i + 1) % len(pics), 0.0
+            self.i, self.age = (self.i + 1) % PHOTOS, 0.0
         p = Px(cx.w, cx.h)
         f = self.age / 14
-        photo(p, pics[self.i], 1.0 + 0.10 * f, 0.5 + 0.12 * math.sin(self.i * 2.1) * f, 0.35 + 0.1 * f)
+        photo(p, album(self.i), 1.0 + 0.10 * f, 0.5 + 0.12 * math.sin(self.i * 2.1) * f, 0.35 + 0.1 * f)
         if self.age < 1.2 and self.p is not None and self.p.shape == p.a.shape:
             p.a += (self.p - p.a) * (1 - self.age / 1.2)
         elif self.age > 12:
@@ -209,10 +288,25 @@ class Shea(Radio):
             v = np.interp(np.linspace(0, len(cx.lvl) - 1, n), np.arange(len(cx.lvl)), cx.lvl)
             for i in range(n):
                 p.rect(i + 0.15, h - 1 - v[i] * h * 0.16, i + 0.85, h, (150, 210, 255), (60, 110, 190), alpha=0.75)
+        p.finish()
         cx.avg = p.show(cx.scr, cx.y, cx.x)
         cx.text(2, 1, "Shea", rgb(255, 255, 255), bold=True)
         caption(cx, h - 8, dim=True)
         cx.click(0, 0, cx.w, h, "photo")
+
+
+class Splash(Radio):
+    """The first thing you see."""
+
+    def draw(self, cx):
+        p = Px(cx.w, cx.h)
+        left, h = cx.left, p.h
+        photo(p, album(0), 1.0 + 0.05 * (2.2 - left), 0.5, 0.3, max(min((2.3 - left) * 2.5, 1, left * 3 + 0.15), 0))
+        p.rect(0, h * 0.80, cx.w, h, (0, 0, 0), alpha=0.62)
+        p.finish()
+        cx.avg = p.show(cx.scr, cx.y, cx.x)
+        cx.text(cx.w / 2, h * 0.86, "S H E A r a d i o", rgb(255, 255, 255), center=True, bold=True)
+        cx.text(cx.w / 2, h * 0.86 + 3, "All the world, on one dial", rgb(150, 206, 250), center=True)
 
 
 # ---- In orbit ---------------------------------------------------------------------------------------------------------------------
@@ -325,6 +419,7 @@ class Satellite(Radio):
         if cx.t % 1.2 < 0.25:
             p.glow(a, b, 4 * s, (255, 60, 50), 1.0)
         p.disc(a, b, 0.8 * s, (255, 90, 80))
+        p.finish()
         cx.avg = p.show(cx.scr, cx.y, cx.x)
         caption(cx, h - 8)
         if cx.w > 70:
@@ -411,9 +506,13 @@ class CityWalk(Radio):
         s = h / 72
         L = .80 + .20 * lit
         gy = ground + h * .085
+        for q, r in ((w * .50, 9), (w * .50 + 23 * s, 12)):
+            p.disc(q, gy + 1.0, r * s, (0, 0, 0), alpha=.35, sy=.10)
         self.walker(p, w * .50, gy, s * 1.15, self.x * .42, cx, L)
         husky(p, w * .50 + 23 * s, gy + .6, s * .95, self.x * .84, "run", L)
-        p.path([(w * .50 + 5.2 * s, gy - 15.5 * s), (w * .50 + 17 * s, gy - 7 * s), (w * .50 + 30 * s, gy - 10.4 * s)], (214, 60, 56), .45)   # the leash
+        p.limb([(w * .50 + 5.2 * s, gy - 15.5 * s), (w * .50 + 16 * s, gy - 9.5 * s), (w * .50 + 30.5 * s, gy - 13.4 * s)], [.45, .45, .45], (224, 64, 58))   # the leash
+        outside(p, cx)
+        p.finish()
         cx.avg = p.show(cx.scr, cx.y, cx.x)
         for x, y, t, col in labels:
             if 4 < x < w - len(t) / 2 - 2:
@@ -425,28 +524,29 @@ class CityWalk(Radio):
     def walker(p, x, y, s, t, cx, L):
         """Somebody with good taste and a big radio."""
         k = lambda c: C(c) * L  # noqa: E731
-        jeans, coat, skin, shoe = k((58, 78, 128)), k((206, 72, 48)), k((168, 116, 84)), k((240, 240, 240))
+        jeans, coat, skin, shoe = k((64, 88, 146)), k((214, 80, 52)), k((172, 118, 86)), k((244, 244, 246))
         bob = abs(math.sin(t)) * .8 * s
         hip = (x, y - 13 * s - bob)
-        for ph, c in ((math.pi, jeans * .7), (0, jeans)):
+        for ph, c, sh in ((math.pi, jeans * .62, shoe * .7), (0, jeans, shoe)):
             sw = math.sin(t + ph)
-            kx, ky = hip[0] + sw * 3.2 * s, hip[1] + 6.3 * s
+            kx, ky = hip[0] + sw * 3.2 * s + .5 * s, hip[1] + 6.2 * s
             fx, fy = hip[0] + sw * 5.6 * s - max(-math.cos(t + ph), 0) * 1.6 * s, y - max(math.cos(t + ph), 0) * 2.2 * s
-            p.line(*hip, kx, ky, c, 3.2 * s)
-            p.line(kx, ky, fx, fy - 1 * s, c, 2.7 * s)
-            p.line(fx - .4 * s, fy - .4 * s, fx + 2.2 * s, fy - .3 * s, shoe if ph == 0 else shoe * .7, 1.5 * s)
+            p.limb([hip, (kx, ky), (fx, fy - 1 * s)], [4.2 * s, 3.3 * s, 2.7 * s], c, c * .8, shade=.7)
+            p.curve([(fx - 1.3 * s, fy - 1.5 * s), (fx + .8 * s, fy - 1.5 * s), (fx + 3.0 * s, fy - .7 * s), (fx + 3.0 * s, fy + .2 * s), (fx - 1.4 * s, fy + .2 * s)], sh, sh * .7)
         sx, sy = x + .6 * s, hip[1] - 10.5 * s
-        p.line(hip[0], hip[1], sx, sy + 1, coat, 6.4 * s)
-        p.line(hip[0] - 3 * s, hip[1] + .6 * s, hip[0] + 3 * s, hip[1] + .6 * s, coat * .7, 1.4 * s)
+        p.curve([(hip[0] - 3.4 * s, hip[1] + 1.2 * s), (hip[0] - 3.5 * s, hip[1] - 4 * s), (sx - 3.6 * s, sy + 1.2 * s), (sx - 1.6 * s, sy - 1.2 * s), (sx + 1.8 * s, sy - .9 * s),
+                 (sx + 3.6 * s, sy + 2.2 * s), (hip[0] + 3.5 * s, hip[1] - 3 * s), (hip[0] + 3.3 * s, hip[1] + 1.2 * s)], coat, coat * .74, shade=1.0, soft=1.2 * s)
+        p.limb([(hip[0] - 3 * s, hip[1] + .9 * s), (hip[0] + 3 * s, hip[1] + .9 * s)], [1.5 * s, 1.5 * s], coat * .62)
         a = math.sin(t) * 3.0 * s                                                                             # free arm holds the leash
-        p.line(sx + .5 * s, sy + 1.2 * s, sx + 2.4 * s + a * .4, sy + 6 * s, coat * .82, 2.4 * s)
-        p.line(sx + 2.4 * s + a * .4, sy + 6 * s, sx + 5 * s, sy + 8 * s, coat * .82, 2.1 * s)
-        p.disc(sx + 5.4 * s, sy + 8.2 * s, 1.1 * s, skin)
+        p.disc(sx + 5.4 * s, sy + 8.3 * s, 1.1 * s, skin)
+        p.limb([(sx + .6 * s, sy + 1.6 * s), (sx + 2.2 * s + a * .4, sy + 6 * s), (sx + 4.9 * s, sy + 8 * s)], [3.2 * s, 2.7 * s, 2.1 * s], coat * .90, coat * .72, shade=.9)
         hx, hy = sx + 1.0 * s, sy - 4.4 * s + math.sin(t * 2) * .3 * s
-        p.disc(hx, hy, 3.0 * s, skin)
-        p.disc(hx - .5 * s, hy - 1.0 * s, 3.0 * s, k((34, 28, 30)), sy=.8)
-        p.rect(hx + .8 * s, hy - 2.1 * s, hx + 4.6 * s, hy - 1.2 * s, k((40, 60, 110)))
-        p.rect(hx + .9 * s, hy - .8 * s, hx + 3.1 * s, hy + .2 * s, (14, 14, 18), r=.4)
+        p.limb([(hx - .6 * s, hy + 2 * s), (sx, sy)], [2.4 * s, 2.8 * s], skin * .8)
+        p.curve([(hx - 2.6 * s, hy - .6 * s), (hx, hy - 3 * s), (hx + 2.7 * s, hy - 1.4 * s), (hx + 3.3 * s, hy + .5 * s), (hx + 2.6 * s, hy + 2.6 * s), (hx, hy + 3 * s), (hx - 2.2 * s, hy + 1.8 * s)], skin, skin * .8, shade=.6)
+        p.curve([(hx - 3.1 * s, hy + .8 * s), (hx - 3.2 * s, hy - 1.8 * s), (hx - .6 * s, hy - 3.9 * s), (hx + 2.6 * s, hy - 2.7 * s), (hx + 2.9 * s, hy - 1.3 * s), (hx - .6 * s, hy - 1.0 * s), (hx - 1.6 * s, hy + 1.2 * s)], k((46, 70, 126)), k((30, 44, 84)), shade=.8)
+        p.limb([(hx + 1.6 * s, hy - 1.5 * s), (hx + 5.2 * s, hy - 1.0 * s)], [1.2 * s, .8 * s], k((38, 58, 108)))
+        p.limb([(hx + 1.2 * s, hy - .1 * s), (hx + 3.2 * s, hy - .1 * s)], [1.3 * s, 1.1 * s], (16, 16, 22))
+        p.limb([(hx + 1.6 * s, hy + 1.7 * s), (hx + 2.7 * s, hy + 1.5 * s)], [.3 * s, .3 * s], skin * .5)
         bx, by = sx - 4.6 * s, sy - 4.2 * s                                                                      # the box, on the far shoulder
         p.rect(bx - 6.4 * s, by - 3.8 * s, bx + 4.6 * s, by + 3.6 * s, k((206, 210, 218)), k((116, 120, 132)), r=.8 * s)
         p.rect(bx - 5.8 * s, by - 3.2 * s, bx + 4.0 * s, by - 1.7 * s, k((40, 46, 58)))
@@ -456,7 +556,8 @@ class CityWalk(Radio):
         for q in (-3.7, 1.9):
             p.disc(bx + q * s, by + 1.0 * s, 2.1 * s, k((30, 30, 36)))
             p.disc(bx + q * s, by + 1.0 * s, (1.1 + .6 * cx.bass * cx.on) * s, k((150, 156, 168)))
-        p.line(sx - 1 * s, sy + 1 * s, bx + 1.5 * s, by + 4.4 * s, coat, 2.4 * s)
+        p.limb([(sx - 1 * s, sy + 1.4 * s), (bx + 3.6 * s, by + 5.6 * s), (bx + 1.0 * s, by + 4.2 * s)], [3.2 * s, 2.7 * s, 2.0 * s], coat, coat * .8, shade=.8)
+        p.disc(bx + .6 * s, by + 3.7 * s, 1.1 * s, skin)
         p.line(bx + 4 * s, by - 3.6 * s, bx + 9 * s, by - 9 * s, k((220, 224, 230)), .5)
         if cx.on:                                                                                                  # music in the air
             for i in range(4):
@@ -524,6 +625,7 @@ class Trail(Radio):
         fx = (rng.random(n) * w - self.x * (.3 + z) + 3 * np.sin(cx.t * .7 + z * 30)) % w
         fy = (rng.random(n) * h + cx.t * (3 + 9 * z)) % h
         p.dots(fx, fy, (220, 230, 250), .25 + .6 * z)
+        p.finish()
         cx.avg = p.show(cx.scr, cx.y, cx.x)
         cx.text(w / 2, h - 5, fit(cx.name if cx.on else "pick a station", w - 6, pad=False), rgb(24, 34, 70), center=True, bold=True)
         cx.text(w / 2, h - 3, fit(cx.title or cx.place, w - 6, pad=False), rgb(56, 72, 120), center=True)
@@ -597,6 +699,7 @@ class Campfire(Radio):
         e = f[90:]
         ey = gy - 8 * s - (e[:, 1] * 50) * s
         p.dots(fx + (e[:, 0] - .5) * 20 * s * (.3 + e[:, 1]) + np.sin(cx.t * 2 + e[:, 2] * 9) * 2 * s, ey, (255, 150, 60), (1 - e[:, 1]) * .9)
+        p.finish()
         cx.avg = p.show(cx.scr, cx.y, cx.x)
         caption(cx, 2)
         cx.click(rx - 5 * s, ry - 8 * s, rx + 5 * s, ry, "tune")
@@ -690,6 +793,7 @@ class Jukebox(Radio):
             p.line(x, b - 3.4, x, cy1 + 3.4, C((60, 30, 16)) + hue(i / n + t * .1) * v * .9, 1.0)
         for d in (-1, 1):
             p.rect(c + d * (W - 1.6) - 1.6, b - 5, c + d * (W - 1.6) + 1.6, b + .4, (230, 234, 240), (100, 104, 114), r=.6)
+        p.finish()
         cx.avg = p.show(cx.scr, cx.y, cx.x)
         wide = int((W - g) * 2 - 1)
         rows = int((cy1 - cy0) / 2)
@@ -777,6 +881,8 @@ class Tower(Radio):
         p.glow(hx - 2 * s, base - 3.5 * s, 9 * s, (190, 130, 60), .5 * (1 - lum * .8))
         husky(p, tx + 17 * s, base + 2.6 * s, s * .62, cx.t, "sit", .4 + .6 * lum, face=-1)
         self.flash = max(self.flash - cx.dt * 5, 0)
+        outside(p, cx)
+        p.finish()
         cx.avg = p.show(cx.scr, cx.y, cx.x)
         caption(cx, h - 7)
 
@@ -846,7 +952,7 @@ class Booth(Radio):
             p.disc(x - 1 * s, y, R * .34, (240, 190, 70) if d < 0 else (90, 170, 220), sy=.44)
             p.disc(x - 1 * s + R * .2 * math.cos(self.a), y + R * .2 * .44 * math.sin(self.a), .7 * s, (40, 30, 30))
             p.line(x + 11.5 * s, y - 4.5 * s, x + 4 * s, y + 1.2 * s, (240, 242, 246), .8 * s)
-        husky(p, w * .5 - 4 * s, desk + 3.4 * s, s * 2.25, cx.t, "sit", 1.0, phones=True, beat=cx.beat if cx.on else 0)
+        husky(p, w * .5 - 4 * s, desk + 3.4 * s, s * 2.05, cx.t, "sit", 1.0, phones=True, beat=cx.beat if cx.on else 0, blink=cx.t % 5.2 < 0.16)
         p.rect(w * .5 - 26 * s, desk - .2, w * .5 + 26 * s, desk + 2.8 * s, (170, 116, 68), (120, 76, 42))                         # the desk hides the paws
         p.rect(w * .5 - 26 * s, desk + 2.8 * s, w * .5 + 26 * s, h, (104, 64, 36), (60, 34, 20))
         mx, my = w * .5 + 21 * s, desk - 19.5 * s                                                                   # the big ribbon microphone
@@ -869,6 +975,7 @@ class Booth(Radio):
                 col = C((255, 60, 50) if f > .82 else (255, 200, 60) if f > .62 else (70, 240, 110)) * (1 if f < lv else .18)
                 x = w * .5 - 20 * s + i * 2 * s
                 p.rect(x, desk + (5 + ch * 2.4) * s, x + 1.4 * s, desk + (6.6 + ch * 2.4) * s, col)
+        p.finish()
         cx.avg = p.show(cx.scr, cx.y, cx.x)
         cx.text(sx, sy, "ON THE AIR", rgb(255, 250, 230) if live else rgb(150, 90, 84), center=True, bold=True)
         cx.text(w / 2, h - 5, fit(cx.name if cx.on else "standing by", int(50 * s), pad=False), rgb(255, 230, 190), center=True, bold=True)
@@ -938,6 +1045,7 @@ class Scanner(Radio):
             y = by + (i // 3) * 6 * s
             p.rect(x - W * .24, y - 2 * s, x + W * .24, y + 2 * s, (104, 108, 118), (54, 56, 64), r=1 * s)
             cx.click(x - W * .24, y - 2 * s, x + W * .24, y + 2 * s, act)
+        p.finish()
         cx.avg = p.show(cx.scr, cx.y, cx.x)
         ink = rgb(58, 28, 6)
         wide = int(lx1 - lx0 - 2)
@@ -960,23 +1068,22 @@ class DeepSea(Radio):
         self.ping = []
 
     def whale(self, p, x, y, s, t, k=1.0, face=1):
-        X = lambda v: x + v * s * face  # noqa: E731
-        body, belly, dark = C((44, 74, 112)) * k, C((150, 180, 204)) * k, C((24, 44, 74)) * k
-        f = math.sin(t) * 3
-        for i in range(8):                                                                         # tapering tail
-            q = i / 8
-            p.disc(X(-12 - 20 * q), y + (f * q * q - 1.5 * q) * s, (6.4 * (1 - q) + 1.2) * s, body, dark)
-        for d in (-1, 1):
-            p.poly([(X(-31), y + (f - 1.6) * s), (X(-40), y + (f - 1.5 + d * 5.5 + f * .4) * s), (X(-35), y + (f - 1.2 + d * .6) * s)], dark)
-        p.disc(X(0), y, 19 * s, body, dark, sy=.40)
-        p.disc(X(5), y + 3.0 * s, 14 * s, belly, body, sy=.26)
-        for i in range(5):
-            p.line(X(6 + i * 1.5), y + (3 + i * .75) * s, X(16 - i * .4), y + (2.2 + i * .8) * s, body, .35 * s, .8)
-        a = math.sin(t * .8) * .5
-        p.poly([(X(3), y + 4 * s), (X(-3), y + (13 + 3 * a) * s), (X(-6), y + (13.4 + 3 * a) * s), (X(-1), y + 4.6 * s)], dark)
-        p.disc(X(12.4), y + .6 * s, .8 * s, (8, 12, 20))
-        p.disc(X(12.6), y + .3 * s, .3 * s, (230, 240, 255))
-        p.line(X(11), y + 2.2 * s, X(18), y + 1.2 * s, dark, .4 * s)
+        Q = lambda pts: [(x + a * s * face, y + b * s) for a, b in pts]  # noqa: E731
+        body, belly, dark = C((56, 92, 136)) * k, C((176, 202, 222)) * k, C((22, 42, 72)) * k
+        f, a = math.sin(t) * 3, math.sin(t * .8) * 1.6
+        p.curve(Q([(-31, f - 1.4), (-36, f * 1.2 - 6.6), (-42, f * 1.3 - 8.2), (-38.4, f * 1.1 - 1.4), (-41, f * 1.3 + 4.6), (-35, f * 1.2 + 3.2)]), dark, body, shade=.6, soft=s)
+        p.curve(Q([(2, 4), (-2, 9 + a), (-7, 15 + a), (-9, 15.4 + a), (-7, 9 + a), (-4, 4)]), dark * .8, shade=.5)
+        p.curve(Q([(19.6, -.4), (16, -4.6), (8, -7.6), (-2, -8.0), (-13, -5.6), (-23, f * .4 - 2.8), (-32, f - 1.9), (-32, f - .4), (-22, f * .4 + 2.4), (-12, 5.8), (0, 8.2), (10, 8.0), (17, 5.2), (20, 1.8)]), body, dark, shade=1.0, soft=2 * s)
+        p.curve(Q([(19.8, .6), (20.0, 2.0), (17, 5.0), (10, 7.8), (0, 8.0), (-9, 6.4), (-3, 4.2), (6, 3.6), (13, 2.2)]), belly, belly * .72, shade=.6, soft=s)
+        for i in range(6):                                                                       # throat pleats
+            p.limb(Q([(-3 + i * 1.4, 5.0 + i * .30), (6, 4.6 + i * .52), (16.6 - i * .7, 2.6 + i * .62)]), [.1 * s, .3 * s, .1 * s], belly * .55)
+        p.curve(Q([(5, 4.6), (2, 9 + a), (-3, 14.4 + a), (-5.4, 14.6 + a), (-3, 9 + a), (-.6, 5)]), dark, body * .8, shade=.7, soft=s)
+        p.curve(Q([(-15, -4.8), (-18.4, -7.6), (-19.4, -7.0), (-19, -3.7)]), dark)
+        p.limb(Q([(9.4, 3.0), (13, 2.0), (17, 1.6), (19.6, .4)]), [.2 * s, .4 * s, .4 * s, .15 * s], dark)
+        c = Q([(11.6, .7)])[0]
+        p.disc(c[0], c[1], .95 * s, dark)
+        p.disc(c[0], c[1], .62 * s, (8, 12, 20))
+        p.disc(c[0] + .2 * s, c[1] - .24 * s, .22 * s, (235, 245, 255))
 
     def draw(self, cx):
         w, h = cx.w, cx.h * 2
@@ -1013,6 +1120,7 @@ class DeepSea(Radio):
             bx, ln = i * 6 + q.uniform(0, 4), h * q.uniform(.05, .16) * (1 + (cx.lvl[int(i * 6 / w * 120)] if cx.on else 0))
             pts = [(bx + math.sin(cx.t * 1.1 + i + j * .7) * j * .5, h * .91 - ln * j / 5) for j in range(6)]
             p.path(pts, C((20, 96, 80)) * q.uniform(.6, 1.2), .9)
+        p.finish()
         cx.avg = p.show(cx.scr, cx.y, cx.x)
         caption(cx, h - 7)
 

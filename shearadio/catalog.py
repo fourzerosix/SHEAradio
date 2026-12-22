@@ -66,10 +66,10 @@ DECADES = [("1920s to 40s", "20s|30s|40s|1920s|1930s|1940s|swing|big band|ragtim
            ("2000s", "00s|2000s|2000er"), ("2010s and now", "10s|2010s|20er|new music|current hits|charts|top 40")]
 # talk on the air that is not a radio show: matched against names as well as tags
 AIR = [("Police, fire and scanner", "scanner|police|sheriff|fire dept|fire department|fire dispatch|ems dispatch|public safety|emergency services|sf 10 33"),
-       ("Ham radio", "ham radio|amateur radio|hamradio|repeater|shortwave receiver"), ("Weather radio", "weather radio|noaa|weatheradio|meteo marine"),
-       ("Aviation", "atc|air traffic|aviation|airport|volmet"), ("Space", "nasa|space station|mission control|iss"),
+       ("Ham radio", "ham radio|amateur radio|hamradio|repeater|shortwave receiver"), ("AI agents and robots", "ai agent|ai radio|ai generated|artificial intelligence|ki radio|neural radio"), ("World weather", "weather radio|noaa|weatheradio|meteo marine|volmet|marine weather|wetter|meteo"),
+       ("Aviation", "atc|air traffic|aviation|airport|volmet"), ("Space", "nasa|space station|mission control|iss|space weather|satellite"),
        ("Whales and hydrophones", "hydrophone|whales|underwater"), ("Open microphones", "open microphone|soundscape|field recording|birdsong|nature sounds"),
-       ("Time signals and beacons", "time signal|beacon"), ("Mystery and utility", "numbers station|mystery|utility|military|cb radio"),
+       ("Sound art and nature", "sound art|nature sounds|bees|pond|natural radio|soundscape"), ("Time signals and beacons", "time signal|beacon"), ("Mystery and utility", "numbers station|mystery|utility|military|cb radio"),
        ("Shortwave broadcasters", "shortwave broadcast|shortwave|short wave|kurzwelle|world service")]
 
 
@@ -107,7 +107,7 @@ def make_station(world: World, uuid, name, url, homepage="", tags="", cc="", sta
     """Clean up one directory entry and find its place on the map. None if it is unusable."""
     url = (url or "").strip()
     name = clean(name, 120).strip(" -_|*#~.\"'") or clean(urllib.parse.urlsplit(url).hostname or "", 80)
-    if not name or not (ok_url(url) or url.startswith(("demo:", "kiwi:", "orca:", "spot:"))):
+    if not name or not (ok_url(url) or url.startswith(("demo:", "kiwi:", "orca:", "spot:", "wx:"))):
         return None
     cc = clean(cc, 2).upper()
     state, tags, lang = clean(state, 60), ",".join(t.strip() for t in clean(tags, 300).lower().split(",") if t.strip()), clean(lang, 80).lower()
@@ -206,7 +206,7 @@ class Catalog:
             CREATE TABLE IF NOT EXISTS songs(at, station, title, starred DEFAULT 0);
             CREATE TABLE IF NOT EXISTS dead(uuid PRIMARY KEY, at, why);""")
         self.stations, self.by_id, self.now = [], {}, {}
-        self.fixed = sources.spots(make_station, world)
+        self.fixed = [s for fn in (sources.spots, sources.curiosities, sources.forecasts) for s in fn(make_station, world)]
         if starter and not self.db.execute("SELECT 1 FROM stations LIMIT 1").fetchone():
             seed = self.seed()
             names = {(norm(s.name), s.cc) for s in seed}
