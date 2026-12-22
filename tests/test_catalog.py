@@ -14,7 +14,9 @@ def cat(world, tmp_path):
 
 def test_starts_with_a_seed(cat):
     assert len(cat.stations) > 40 and cat.search("jazz")
-    assert all(s.lat is not None for s in cat.stations if s.src != "spot")
+    assert all(s.lat is not None for s in cat.stations if s.src not in ("spot", "ai"))
+    assert {s.src for s in cat.stations} >= {"ai", "art", "shea", "spot"}
+    assert len(cat.search('air:"ai agents"')) >= 4 and len({s.cc for s in cat.search('air:"world weather"')}) > 150
 
 
 def test_sync_cleans_dedupes_and_places(town, world, tmp_path, monkeypatch):
@@ -33,7 +35,7 @@ def test_sync_cleans_dedupes_and_places(town, world, tmp_path, monkeypatch):
     assert s["u3"].placed == CITY and s["u3"].city == "Osaka"
     assert s["u4"].placed in (CITY, REGION) and s["u4"].cc == "DE"
     assert fav.uuid in s and c.favs == [fav.uuid]                 # favorites survive a sync
-    assert len(c.search("jazz")) == 600 and len(c.search("cc:jp -jazz")) == 200
+    assert len(c.search("jazz")) == 600 and len(c.search("cc:jp -jazz src:rb")) == 200
     assert any("SHEAradio" in a for a in town.agents)
     c.dir.click("u5")
     assert town.clicks == ["u5"]

@@ -1,4 +1,5 @@
 """Draws every stage at many window sizes, in-process, with and without the station list."""
+import numpy as np
 import pytest
 
 from shearadio.catalog import Catalog
@@ -34,7 +35,7 @@ def test_sizes(app, size):
                 app.focus = focus
                 app.tick()
                 app.draw()
-        for o in ("help", "info", "eq", "fx"):
+        for o in ("help", "info", "shea", "fx", "nerd"):
             app.overlay = o
             app.draw()
         app.overlay = ""
@@ -61,7 +62,7 @@ def test_themes_tabs_and_plain_background(app):
 
 def test_no_key_crashes(app):
     app.scr.resize(120, 36)
-    for k in list("ntTxe*b[]awvVcC{}iS?,.L-=m+sDrP5 0gx") + ["J", "J", "O", "O", "k", "H", "esc", "M", "up", "down", "left", "right", "enter", "esc", "tab", "pgup", "pgdn", "home", "end", "btab", "f1", "backspace"]:
+    for k in list("ntTxe*b[]IGFWdKENawvVcC{}iS?,.L-=m+sDrP5 0gx") + ["J", "J", "O", "O", "k", "H", "esc", "M", "up", "down", "left", "right", "enter", "esc", "tab", "pgup", "pgdn", "home", "end", "btab", "f1", "backspace"]:
         app.key(k)
         app.tick()
         app.draw()
@@ -69,21 +70,92 @@ def test_no_key_crashes(app):
 
 
 def test_splash_and_plain_blocks(app, monkeypatch):
-    from shearadio import gfx
     app.scr.resize(120, 36)
     app.splash = app.now + 9
     app.draw()
     assert "S H E A r a d i o" in app.scr.text()
     app.splash = 0.0
-    monkeypatch.setattr(gfx, "MOSAIC", False)
-    app.set_stage(1)
-    app.draw()
+    for mode in ("mosaic", "blocks", "dots"):
+        monkeypatch.setattr(app, "mode", mode)
+        app.set_stage(1)
+        app.draw()
+    assert app.set_mode("pixels") is None and app.mode == "dots"            # no real pixels without a terminal that offers them
+
+
+def test_real_pixels_have_the_right_shape():
+    from shearadio import gfx, painter, radios, term
+    s = term.Screen(60, 20)
+    st = painter.Studio()
+    cx = {"t": 1.0, "w": 60, "h": 20, "lvl": np.zeros(128, np.float32), "presets": [], "station": None}
+    st.paint({"theme": ("shea", True), "mode": "pixels", "stage": 0, "cx": cx}, s)
+    y, x, h, w, a = s.image
+    assert (h, w) == (20, 60) and a.shape == (40 * gfx.SS, 60 * gfx.SS, 3) and a.std() > 10
+    seq = painter.kitty(a, w, h, 7, "direct", "")
+    assert seq.startswith("\x1b_Ga=T") and seq.endswith("\x1b\\") and max(len(q) for q in seq.split("\x1b\\")) < 4300
+    gfx.MODE = "dots"
+    assert radios
+
+
+def test_painter_process_draws_and_survives_a_change_of_brushes(app):
+    import time
+    from shearadio.painter import Painter
+    app.scr.resize(120, 40)
+    app.overlay, app.menu, app.full = "", [], False
+    app.use_painter, app.painter = True, Painter(4)
+    app.set_stage(app.stages.index("Campfire"))
+    end = time.time() + 20
+    while time.time() < end and app.painter.frames < 4:
+        app.tick()
+        app.draw()
+        time.sleep(0.02)
+    old = app.painter
+    assert old.frames >= 4 and old.done["err"] == "" and len(set(app.scr.ch[5:20, 5:60].ravel().tolist())) > 5
+    app._paint(6)
+    assert app.painter is old                                                 # still working while the new one unpacks
+    while time.time() < end + 20 and app.painter is old:
+        app.tick()
+        app.draw()
+        time.sleep(0.02)
+    assert app.painter is not old and app.painter.scale == 6 and not old.alive
+    app.painter.p.kill()                                                      # and if the painter dies the show goes on
+    time.sleep(0.5)
+    for _ in range(3):
+        app.tick()
+        app.draw()
+    assert app.painter is None and len(set(app.scr.ch[5:20, 5:60].ravel().tolist())) > 5
+    app.use_painter = False
+
+
+def test_globe_styles_and_the_plate(app):
+    app.cfg["facts"] = True
+    app.scr.resize(140, 40)
+    app.set_stage(0)
+    seen = set()
+    for _ in range(5):
+        app.key("G")
+        app.globe.push(10, 60)
+        app.tick()
+        app.draw()
+        seen.add(app.globe.style)
+    assert len(seen) == 5 and "\u00b0" in app.scr.text() and "Did you know?" in app.scr.text()
+    app.globe.target, app.globe.zoom, app.globe.lat, app.globe.lon = None, 1.0, 40.0, -100.0
+    app.globe.style = "Snow globe"
+    y, x = 14, 40
+    p = app.globe.unproject(y, x, 90, 30)
+    sx, sy, sz = app.globe.project(app.globe._unit(*p), 90, 30)
+    assert abs(sx / 2 - x) < 1.2 and abs(sy / 4 - y) < 1.2                  # what you click is what you get
+    app.globe.style = "Map"
 
 
 def test_effects_rack_turns(app):
     app.key("x")
     app.key("up")
     assert app.eng.fx.any_on()
+    app.key("esc")
+    app.key("e")
+    app.key("up")
+    assert app.eng.chain.gains[0] == 1 and app.overlay == "fx"
+    app.key("0")
     for _ in range(14):
         app.key("tab")
         app.key("right")
