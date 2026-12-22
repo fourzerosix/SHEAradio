@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=SHEAradio
-Comment=All the world, on one dial
-Exec=shearadio
-Icon=shearadio
-Terminal=true
-Categories=AudioVideo;Audio;Player;
-Keywords=radio;music;ham;shortwave;
