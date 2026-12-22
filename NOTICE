@@ -7,9 +7,12 @@ SHEAradio is GPL-3.0-only. It includes or uses:
 - City and region names from GeoNames (https://www.geonames.org), CC BY 4.0, reduced to cities over 15,000 people.
 - A starter list of stations from the International Public Radio Directory (https://github.com/iprd-org/iprd), MIT License,
   Copyright (c) 2025 IPRD Contributors.
+- Relief shading from the topology image in three-globe (MIT License, Copyright (c) 2019 Vasco Asturiano), based on NASA elevation data.
+- The nerd mode collector from DanEQ (GPL-3.0-only, same author).
 - DJ Shea's recorded lines were generated with Kokoro (Apache-2.0).
 
-Downloaded when you ask for it, not included:
+Downloaded when needed, not included:
+- Weather data by Open-Meteo.com (https://open-meteo.com/), CC BY 4.0. The free service is for non-commercial use.
 - Station data from Radio Browser (https://www.radio-browser.info), public domain.
 - Voice models: Kokoro (Apache-2.0), or Piper's Southern English Female (CC BY-SA 4.0).
 

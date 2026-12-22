@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0
+- Real pictures: terminals with the kitty graphics protocol (kitty, Ghostty, WezTerm, Konsole) show true pixels. Everywhere else, a new two-by-four dot style replaces the blocks. `I` switches.
+- Shea, the walker, the whale and every radio redrawn with smooth curves, light and shadow. Photos at full sharpness.
+- The meters now follow the sound in your ears instead of the sound handed to the sound server, and pictures are drawn in their own process. The spectrum is steady and in time.
+- Effects pedalboard with real knobs and faders, from `x`, `e` and the menu.
+- DJ Shea: a younger, warmer, closer voice; 97 recorded lines and many more templates; Spanish, French, Italian, Portuguese and Hindi; Morse code; the weather; kind words on `d`.
+- Weather everywhere: Shea's World Weather for 280 cities, pilot and marine weather on shortwave from Europe, Asia, the Pacific, Africa and Australia, and real rain and snow in the scenes.
+- New on the Air shelf: stations run by AI agents, a satellite as music, a solar-powered radio, a pond, a beehive.
+- Globe styles on `G`: topography, city lights, snow globe, blueprint. A plate with latitude and longitude.
+- Nerd mode on `N`.
+- Tapes on `E`: play and export recordings as MP3, FLAC, WAV or OGG. `K` keeps the last minute. `shearadio tapes` does the same from the shell.
+- Interesting facts beside the meters.
+- A dedication to Shea.
+
 ## 0.2.0
 The radio has a new name: SHEAradio, in memory of Shea.
 

@@ -6,7 +6,7 @@
 #   make site         build the GitHub Pages site into ./public (needs pandoc)
 #   make docker       build the Docker image locally
 #   make release-check  verify version, changelog and tag are consistent before releasing
-#   make bump V=0.2.1 set the version in shearadio/__init__.py and add a CHANGELOG stub
+#   make bump V=0.3.1 set the version in shearadio/__init__.py and add a CHANGELOG stub
 #   make clean
 
 PYTHON ?= python3
@@ -44,7 +44,7 @@ release-check:
 	@echo "OK. Next: gh release create v$(VERSION) --generate-notes"
 
 bump:
-	@test -n "$(V)" || (echo "usage: make bump V=0.2.1" && exit 1)
+	@test -n "$(V)" || (echo "usage: make bump V=0.3.1" && exit 1)
 	@$(PYTHON) scripts/bump_version.py "$(V)"
 	@echo "Now edit CHANGELOG.md, commit, then: make release-check"
 
