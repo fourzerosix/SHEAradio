@@ -49,3 +49,5 @@ header#title-block-header { display: none; }
 footer { margin-top: 5rem; color: var(--fur); font-size: .9rem; }
 @media (max-width: 760px) { .set { grid-template-columns: minmax(0, 1fr); } section { margin-top: 3.5rem; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+blockquote { max-width: 44rem; margin: 1rem 0 2rem; padding: 0 0 0 1.4rem; border-left: 3px solid #ffb05c; font-size: clamp(1.15rem, 2.2vw, 1.5rem); line-height: 1.6; }
