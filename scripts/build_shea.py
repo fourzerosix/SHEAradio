@@ -17,9 +17,12 @@ W = 400
 
 def main():
     blob, meta = b"", []
-    for name, (a, b, c, d) in PICS:
+    (ROOT / "shearadio" / "data" / "shea").mkdir(exist_ok=True)
+    for i, (name, (a, b, c, d)) in enumerate(PICS):
         im = Image.open(ROOT / "assets" / "shea" / f"{name}.jpg").convert("RGB")
         im = im.crop((int(a * im.width), int(b * im.height), int(c * im.width), int(d * im.height)))
+        big = im.resize((min(1280, im.width), round(min(1280, im.width) * im.height / im.width)), Image.LANCZOS)
+        ImageEnhance.Contrast(ImageEnhance.Sharpness(big).enhance(1.25)).enhance(1.04).save(ROOT / "shearadio" / "data" / "shea" / f"{i}.jpg", quality=84)
         im = im.resize((W, round(W * im.height / im.width)), Image.LANCZOS)
         im = ImageEnhance.Contrast(ImageEnhance.Sharpness(im).enhance(1.5)).enhance(1.06)
         x = np.asarray(im, np.uint8) & 0xF8
