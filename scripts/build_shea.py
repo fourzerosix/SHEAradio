@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shrink the photos in assets/shea into shearadio/data/shea.bin.gz, so the program can show them without an image library."""
+"""Shrink the photos in assets/shea into shearadio/data (the Shea stage and the wallpaper), so the program can show them without an image library."""
 import gzip
 import json
 from pathlib import Path
@@ -33,6 +33,14 @@ def main():
     with open(out, "wb") as f, gzip.GzipFile("", "wb", 9, f, mtime=0) as g:
         g.write(len(head).to_bytes(4, "big") + head + blob)
     print(out.name, out.stat().st_size)
+    wall = ROOT / "shearadio" / "data" / "wall"
+    wall.mkdir(exist_ok=True)
+    im = Image.open(ROOT / "assets" / "shea" / "PicsArt_05-10-07.13.13.png").convert("RGB")
+    im.resize((1920, round(1920 * im.height / im.width)), Image.LANCZOS).save(wall / "ocean.jpg", quality=88, optimize=True)
+    im = im.resize((320, round(320 * im.height / im.width)), Image.LANCZOS)
+    x = np.diff((np.asarray(im, np.uint8) & 0xFC).astype(np.int16), axis=1, prepend=0).astype(np.uint8)
+    with open(wall / "ocean.bin.gz", "wb") as f, gzip.GzipFile("", "wb", 9, f, mtime=0) as g:
+        g.write(im.width.to_bytes(2, "big") + im.height.to_bytes(2, "big") + x.tobytes())
 
 
 main()

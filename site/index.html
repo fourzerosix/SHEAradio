@@ -75,19 +75,32 @@ shearadio</code></pre>
 <section id="shea">
   <h2>Shea</h2>
   <blockquote>To my first best friend, my winter warrior, my dandelion eating sweet blue-eyed girl - pouncing through the Montana snow. You taught me how to be selfless and love unconditionally and without reason. We miss you Shea Bay - we love you Mama Bear.</blockquote>
-  <div class="album">
-    <img src="assets/shea/shea-05-blue-eyes.jpg" alt="Shea on the couch with a toy, looking straight at the camera" loading="lazy">
-    <img src="assets/shea/shea-04-running.jpg" alt="Shea running across a green field" loading="lazy">
-    <img src="assets/shea/shea-07-snow.jpg" alt="Shea walking through deep snow in a red harness" loading="lazy">
-    <img src="assets/shea/shea-02-couch-portrait.jpg" alt="Shea resting on a couch, in black and white" loading="lazy">
-    <img src="assets/shea/shea-01-profile.jpg" alt="Shea in profile against a pale sky" loading="lazy">
-    <img src="assets/shea/shea-06-recliner.jpg" alt="Shea resting on the arm of a blue recliner" loading="lazy">
-    <img src="assets/shea/shea-03-dandelions.jpg" alt="Shea stretched out asleep among dandelions" loading="lazy">
+  <h3>Her Rolodex</h3>
+  <p>Turn a knob, drag a card, or use the arrow keys. Dots on a card mean there are more prints of the same moment. Click a picture to see it large, or a clip to hear it.</p>
+  <div class="rolodex" id="rolodex" tabindex="0" role="group" aria-label="A Rolodex of photos of Shea. Arrow keys turn the cards.">
+    <div class="stand"></div>
+    <div class="wheel" id="wheel"></div>
+    <div class="rod"></div>
+    <div class="lip" aria-hidden="true">Shea Bay</div>
+    <button type="button" class="knob l" data-d="-1" tabindex="-1" aria-label="Turn back"></button>
+    <button type="button" class="knob r" data-d="1" tabindex="-1" aria-label="Turn forward"></button>
   </div>
+  <div class="rolo-keys">
+    <button type="button" id="rolo-prev">Previous</button>
+    <span class="count" id="rolo-say"></span>
+    <button type="button" id="rolo-next">Next</button>
+    <button type="button" id="rolo-spin" class="primary">Give it a spin</button>
+  </div>
+  <div class="rolo-tabs" id="rolo-tabs" role="group" aria-label="Jump to"></div>
+  <p class="sr" id="rolo-live" aria-live="polite"></p>
+  <dialog id="rolo-big" aria-label="Large picture"><button type="button" class="close">Close</button><figure></figure></dialog>
+  <noscript><p>The cards need JavaScript to turn. The photos are also <a href="https://github.com/fourzerosix/SHEAradio/tree/main/assets/shea">in the repository</a>.</p></noscript>
 </section>
 
 <footer>Version @VERSION@. GPL-3.0. Station data from <a href="https://www.radio-browser.info">Radio Browser</a> and <a href="https://iprd-org.github.io/iprd/">IPRD</a>. Everything you hear belongs to the broadcasters.</footer>
 <script src="world.js"></script>
 <script src="radio.js"></script>
+<script src="cards.js"></script>
+<script src="rolodex.js"></script>
 </body>
 </html>

@@ -76,6 +76,8 @@ STEPS = 32
 class Colors:
     """The current theme as ready-to-use packed colors. Attribute names match DanEQ, so its visuals run unchanged."""
 
+    papered = False                                          # a wallpaper hangs behind everything
+
     def __init__(self, theme="shea", use_bg=True):
         self.use_bg = bool(use_bg)
         self.set_theme(theme)

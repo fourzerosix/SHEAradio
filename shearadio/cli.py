@@ -45,6 +45,7 @@ def parser():
     p.add_argument("command", nargs="*", metavar="COMMAND", help="see below; leave it out to open the radio")
     p.add_argument("--version", action="version", version=f"SHEAradio {__version__}")
     p.add_argument("--stage", help="open on this stage: globe, 'car dash', cathedral, boombox, shortwave, satellite, 'city walk', campfire, spectrum, vinyl...")
+    p.add_argument("--wallpaper", choices=("ocean", "ocean-bw", "none"), help="a photo behind everything: Shea and Momma on the ocean")
     p.add_argument("--theme", help="color theme (shearadio --list-themes)")
     p.add_argument("--list-themes", action="store_true")
     p.add_argument("--color", choices=("auto", "truecolor", "256"), help="force the color depth (default: auto)")
@@ -400,6 +401,8 @@ def main(argv=None) -> int:
         cfg["dj"] = True
     if args.picture:
         cfg["picture"] = args.picture
+    if args.wallpaper:
+        cfg["wallpaper"] = args.wallpaper.replace("none", "")
     if args.globe:
         from .globe import STYLES
         cfg["globe"] = next((g for g in STYLES if g.lower().replace(" ", "").startswith(args.globe.lower().replace(" ", "").replace("-", ""))), None) or p.error(f"globe styles: {', '.join(STYLES)}")

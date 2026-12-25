@@ -297,7 +297,7 @@ class Globe:
             self._img_key = key
         bits, fg, bg, outside = self._img
         ys, xs = slice(y0, y0 + h), slice(x0, x0 + w)
-        keep = outside & (not c.use_bg)
+        keep = outside & (not c.use_bg or c.papered)
         scr.ch[ys, xs] = np.where(bits > 0, bits + 0x2800, 32)
         scr.fg[ys, xs] = fg
         scr.bg[ys, xs] = np.where(keep, 0, bg)

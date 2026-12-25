@@ -24,6 +24,7 @@ from .globe import STYLES, Globe
 from .painter import Painter, Studio
 from .term import BOLD, CLUSTER0, cluster, fit, mix, text_width
 from .themes import THEME_ORDER, Colors
+from .wall import LIGHT, WALLS, Wall
 from .weather import SNOW, Desk
 
 TABS = ["Near", "Find", "Lands", "Towns", "Genres", "Moods", "Langs", "Air", "Charts", "Favs", "Past", "Songs"]
@@ -40,7 +41,7 @@ HELP = [
     ("FIND", ""), ("/", "search"), ("k", "peek: what are these stations playing?"), ("H", "hunt for a song or artist on the air"), ("g", "go to a city or country"), ("Tab", "switch globe / list"),
     ("*  b", "favorite this station, bookmark this song"),
     ("LOOK", ""), ("Arrows", "spin the globe (or drag it)"), ("[ / ]", "zoom out / in (or wheel)"), ("a", "auto-tune when the globe stops"), ("G", "globe style: topography, snow globe..."),
-    ("v / V", "next / previous stage"), ("w", "back to the globe"), ("I", "picture style: pixels, dots, blocks"), ("f", "full-screen stage"), ("c / C", "next / previous theme"), ("B", "theme background on / off"),
+    ("v / V", "next / previous stage"), ("w", "back to the globe"), ("I", "picture style: pixels, dots, blocks"), ("f", "full-screen stage"), ("c / C", "next / previous theme"), ("B", "theme background on / off"), ("y", "wallpaper: Shea and Momma, the ocean"),
     ("{ / }", "browser narrower / wider"), ("F", "interesting facts on / off"), ("N", "nerd mode"), ("i", "station details"), ("u", "update the station book"), ("Esc", "menu"), ("q", "quit"),
 ]
 DEDICATION = ("To my first best friend, my winter warrior, my dandelion eating sweet blue-eyed girl - pouncing through the Montana snow. "
@@ -98,6 +99,7 @@ class App:
         self.by_land, self.tape_rows = {}, []
         self.mode, self.painter, self.studio, self.poke, self.use_painter = "dots", None, None, "", painter
         self.set_mode(cfg.get("picture", "auto"))
+        self.wall, self.covered = Wall(cfg.get("wallpaper", ""), cfg.get("wallpaper_light", "soft")), []
         self.splash = 0.0 if not cfg.get("splash", True) else time.monotonic() + 2.2
         engine.volume = float(cfg.get("volume", 0.7))
         engine.static_on = bool(cfg.get("static", True))
@@ -192,6 +194,7 @@ class App:
 
     def picture(self, stage, y, x, h, w, cx):
         """Draw a stage at a place on the screen. Returns its clickable spots."""
+        self.covered.append((y, x, h, w))
         m = {"stage": stage, "mode": self.mode, "theme": (self.c.theme, self.c.use_bg), "how": getattr(self.term, "graphics", ""), "poke": self.poke,
              "cx": dict({k: getattr(cx, k) for k in FRAME if hasattr(cx, k)}, w=w, h=h, y=0, x=0, station=cx.station and {k: getattr(cx.station, k) for k in ("cc", "lat", "lon", "name")}, rack=getattr(cx, "rack", None))}
         p, s = self.painter, self.scr
@@ -519,9 +522,7 @@ class App:
 
         def work():
             self.cat.hunt(stations, got, stop)
-            if not stop.is_set():
-                self.hunting = ""
-                self.q.put(("msg", f"hunt over: {self.found} of {len(stations)} stations are playing '{words}'" if words else "peeked"))
+            self.q.put(("hunted", (stop, words, len(stations))))             # behind the last find, so nothing is missed
         threading.Thread(target=work, name="hunt", daemon=True).start()
 
     # ---- the browser ---------------------------------------------------------------------------------------------
@@ -596,6 +597,13 @@ class App:
                 self.next_rx()
             elif kind == "found":
                 self.found += 1
+            elif kind == "hunted":
+                stop, words, n = v
+                if stop is self.hunt_stop and not stop.is_set():             # not called off, not replaced by a newer one
+                    self.hunting = ""
+                    self.flash(f"hunt over: {self.found} of {n} stations are playing '{words}'" if words else "peeked")
+                    if self.tab == FIND and self.query.startswith("playing:"):
+                        self.set_tab(FIND, keep=True)                        # a quick hunt ends before the list ever looked
             elif kind == "fail" and self.cur:
                 if self.cur.src not in ("tape", "shea"):
                     self.dj.clip("dead")
@@ -771,6 +779,10 @@ class App:
             self.cfg["picture"] = modes[(modes.index(self.mode) + 1) % len(modes)] if self.mode in modes else modes[0]
             self.set_mode(self.cfg["picture"])
             self.flash(f"pictures: {self.mode}" + ("" if "pixels" in modes else "   (this terminal cannot show real pixels: kitty, Ghostty, WezTerm and Konsole can)"), 6)
+        elif k == "y":
+            names = ["", *WALLS]
+            self.hang(names[(names.index(self.wall.name) + 1) % len(names)])
+            self.flash("wallpaper: " + WALLS.get(self.wall.name, "none"))
         elif k == "F":
             self.cfg["facts"] = not self.cfg.get("facts", True)
         elif k == "W":
@@ -992,6 +1004,7 @@ class App:
             ("Pictures", self.mode, lambda: self.key_now("I")),
             ("Theme", self.c.theme, lambda: self.sub("Theme", lambda: [(n, "", lambda n=n: self.c.set_theme(n)) for n in THEME_ORDER], THEME_ORDER.index(self.c.theme))),
             ("Theme background", "on" if self.c.use_bg else "off", lambda: self.c.set_use_bg(not self.c.use_bg)),
+            ("Wallpaper", WALLS.get(self.wall.name, "none"), lambda: self.sub("Wallpaper", self.wall_menu, (["", *WALLS]).index(self.wall.name))),
             ("Speaker", e.chain.speaker, lambda: self.sub("Speaker", lambda: [(n, "", lambda n=n: e.chain.set_speaker(n)) for n in SPEAKER_ORDER], SPEAKER_ORDER.index(e.chain.speaker))),
             ("Speaker follows the radio", self.onoff("match_speaker"), self.toggle("match_speaker", True)),
             ("Effects pedalboard", "bypassed" if e.fx.bypass else ", ".join(f.name for f in e.fx.fx if f.enabled)[:26] or "clean", lambda: (self.menu.clear(), setattr(self, "overlay", "fx"))),
@@ -1017,6 +1030,17 @@ class App:
             ("Help", "", lambda: (self.menu.clear(), setattr(self, "overlay", "help"))),
             ("Quit", "", lambda: setattr(self, "running", False)),
         ]
+
+    def hang(self, name):
+        self.wall.name = self.cfg["wallpaper"] = name
+        self.globe._img_key = None
+
+    def wall_menu(self):
+        def light():
+            k = list(LIGHT)
+            self.wall.light = self.cfg["wallpaper_light"] = k[(k.index(self.wall.light) + 1) % len(k)]
+        here = self.wall.name
+        return [("None", "on" if not here else "", lambda: self.hang(""))] + [(t, "on" if n == here else "", lambda n=n: self.hang(n)) for n, t in WALLS.items()] + [("How bright", self.wall.light, light)]
 
     def scene(self, n):
         self.fx_scene = list(SCENES).index(n)
@@ -1062,7 +1086,7 @@ class App:
         elif k in ("pgup", "pgdn", "home", "end"):
             m[2] = max(0, min({"pgup": m[2] - 8, "pgdn": m[2] + 8, "home": 0, "end": 999}[k], len(items) - 1))
         elif k in ("enter", " ", "right"):
-            if len(self.menu) > 1 and m[0] not in ("DJ Shea", "Tapes", "Tape"):
+            if len(self.menu) > 1 and m[0] not in ("DJ Shea", "Tapes", "Tape", "Wallpaper"):
                 items[m[2]][2]()
                 if self.menu:
                     self.menu.pop()
@@ -1274,6 +1298,7 @@ class App:
         h, w = min(h, self.scr.h - 2), min(w, self.scr.w - 2)
         y, x = (self.scr.h - h) // 2, (self.scr.w - w) // 2
         self.scr.fill(y, x, h, w, self.c.solid_bg)
+        self.covered.append((y, x, h, w))
         self.box(y, x, h, w, title, right, hot=True)
         return y + 1, x + 2, h - 2, w - 4
 
@@ -1321,11 +1346,13 @@ class App:
 
     def draw(self):
         s, c = self.scr, self.c
+        c.papered = bool(self.wall.name)
         s.clear(c.bg)
-        self.pic = None
+        self.pic, self.covered = None, []
         self._draw(s, c)
+        wall = self.wall.hang(s, c, self.mode, getattr(self.term, "graphics", ""), self.covered)
         if hasattr(self.term, "picture"):
-            self.term.picture(self.pic)
+            self.term.picture(self.pic, wall)
 
     def _draw(self, s, c):
         W, H = s.w, s.h
@@ -1788,6 +1815,7 @@ class App:
         for q in (self.painter, self.spare):
             if q:
                 q.close()
+        self.wall.drop()
         if self.nerd:
             self.nerd.close()
         self.save()

@@ -3,7 +3,7 @@
 #   make test         run the unit tests
 #   make check        tests + DSP self-test + a headless demo smoke test
 #   make build        build sdist and wheel, then run twine check
-#   make site         build the GitHub Pages site into ./public (needs pandoc)
+#   make site         build the GitHub Pages site into ./public (needs pandoc, Pillow and ffmpeg)
 #   make docker       build the Docker image locally
 #   make release-check  verify version, changelog and tag are consistent before releasing
 #   make bump V=0.3.1 set the version in shearadio/__init__.py and add a CHANGELOG stub
