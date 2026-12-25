@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the GitHub Pages site into the directory given as $1 (default: public).
-# Needs pandoc. Used by .github/workflows/static.yml; also runnable locally: make site
+# Needs pandoc and Pillow, and ffmpeg for small video clips. Used by .github/workflows/static.yml; also runnable locally: make site
 set -euo pipefail
 OUT="${1:-public}"
 cd "$(dirname "$0")/.."
@@ -9,9 +9,9 @@ VERSION="$(python3 -c 'import re; print(re.search(r"__version__ = \"(.+?)\"", op
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-cp site/style.css site/radio.js site/world.js "$OUT/"
-mkdir -p "$OUT/assets/shea" "$OUT/assets/dj"
-cp assets/shea/*.jpg "$OUT/assets/shea/"
+cp site/style.css site/radio.js site/world.js site/rolodex.js "$OUT/"
+python3 site/gallery.py "$OUT"                     # web-sized copies of assets/shea, and cards.js
+mkdir -p "$OUT/assets/dj"
 cp shearadio/data/dj/*.mp3 "$OUT/assets/dj/"
 
 # images: copy the logo and screenshots, and build the gallery on the landing page

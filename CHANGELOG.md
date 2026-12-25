@@ -12,6 +12,9 @@
 - Nerd mode on `N`.
 - Tapes on `E`: play and export recordings as MP3, FLAC, WAV or OGG. `K` keeps the last minute. `shearadio tapes` does the same from the shell.
 - Interesting facts beside the meters.
+- Wallpaper on `y`: Shea and Momma on the ocean, behind everything.
+- Shea's Rolodex on the website: every photo and clip in `assets/shea`, on cards you can turn.
+- Fixed: a hunt that finished in under a second showed an empty list.
 - A dedication to Shea.
 
 ## 0.2.0

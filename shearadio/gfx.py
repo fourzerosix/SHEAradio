@@ -262,25 +262,25 @@ class Px:
         yy, xx = np.linspace(-1, 1, self.a.shape[0], dtype=np.float32)[:, None], np.linspace(-1, 1, self.a.shape[1], dtype=np.float32)
         self.a *= (1 - amount * np.clip(xx * xx * 0.55 + yy * yy * 0.55 - 0.25, 0, 1))[..., None]
 
-    def show(self, scr, y0, x0):
+    def show(self, scr, y0, x0, mode=""):
         """Paint onto the screen. Returns the average color of every cell, for putting text on top (None when text can float over real pixels)."""
         h, w = min(self.h // 2, scr.h - y0), min(self.w, scr.w - x0)
         if h <= 0 or w <= 0:
             return np.zeros((1, 1), np.int64)
         ys, xs = slice(y0, y0 + h), slice(x0, x0 + w)
-        a = self.a[: h * 2 * SS, : w * SS]
-        if MODE == "pixels":
+        a, how = self.a[: h * 2 * SS, : w * SS], mode or MODE
+        if how == "pixels":
             scr.image = (y0, x0, h, w, np.clip(a, 0, 255).astype(np.uint8))
             scr.ch[ys, xs], scr.fg[ys, xs], scr.bg[ys, xs] = 32, 0, 0
             return None
         k = SS // 2
         g = np.clip(a, 0, 252).reshape(h * 4, k, w * 2, k, 3).mean((1, 3)) if k > 1 else np.clip(a, 0, 252)
-        if MODE != "blocks":                                                  # sharpen: every dot has to count
+        if how != "blocks":                                                  # sharpen: every dot has to count
             g = np.clip(g + 0.75 * (g - uniform_filter(g, (3, 3, 1), mode="nearest")), 0, 252)
         px = g.reshape(h, 4, w, 2, 3).transpose(0, 2, 1, 3, 4).reshape(h * w, 8, 3)
         mean = px.mean(1)
         q = 0xFC
-        if MODE == "blocks":
+        if how == "blocks":
             total = px.sum(1)
             ink = np.einsum("km,nmc->nkc", _MASK, px, optimize=True)         # sum of the ink samples for every way to cut
             rest = total[:, None] - ink
@@ -292,12 +292,12 @@ class Px:
             bg[flat] = mean[flat]
             ch = np.where(flat, 32, _GLYPH[best])
         else:
-            if MODE == "mosaic":                                              # four sample rows to three block rows
+            if how == "mosaic":                                               # four sample rows to three block rows
                 t = px.reshape(h * w, 4, 2, 3)
                 px = np.stack((t[:, 0] * .75 + t[:, 1] * .25, (t[:, 1] + t[:, 2]) / 2, t[:, 2] * .25 + t[:, 3] * .75), 1).reshape(h * w, 6, 3)
             on, fg, bg, gain = split(px)
-            flat = gain < (24 if MODE == "mosaic" else 170)
-            if MODE == "mosaic":
+            flat = gain < (24 if how == "mosaic" else 170)
+            if how == "mosaic":
                 ch = np.where(flat, 32, _SEXT[(on * (1 << np.arange(6))).sum(1)])
                 bg[flat] = mean[flat]
             else:                                                             # lamps on a slightly darker wall
@@ -307,7 +307,7 @@ class Px:
         scr.ch[ys, xs] = ch.reshape(h, w)
         scr.fg[ys, xs] = pack(fg.astype(np.uint8) & q).reshape(h, w)
         scr.bg[ys, xs] = pack(bg.astype(np.uint8) & q).reshape(h, w)
-        return pack(mean * (0.72 if MODE == "dots" else 1)).reshape(h, w)
+        return pack(mean * (0.72 if how == "dots" else 1)).reshape(h, w)
 
 
 def split(px):

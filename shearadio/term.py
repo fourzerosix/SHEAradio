@@ -400,6 +400,7 @@ class Terminal:
         self.closed = False
         self.graphics = ""                                   # how pictures can travel: file, direct or not at all
         self.shown, self.pic = [], None
+        self.wall, self.hung = None, None                    # the wallpaper wanted, and the one on the wall
         self.screen = Screen(*self.size(), detect_color(color))
 
     def cell(self) -> int:
@@ -455,9 +456,17 @@ class Terminal:
         ok = [re.search(rb"\x1b_G[^;]*i=" + i + rb"[^;]*;OK", got) for i in (b"32", b"31")]
         return "file" if ok[0] else "direct" if ok[1] else ""
 
-    def picture(self, pic):
-        """Show a finished picture (escape sequence, id, row, column) under the text, or None for no picture."""
-        self.pic = pic
+    def picture(self, pic, wall=None):
+        """Show a finished picture (escape sequence, id, row, column) under the text, or None for no picture. Same for the wallpaper below it."""
+        self.pic, self.wall = pic, wall
+
+    def _wallpaper(self) -> str:
+        old, new = self.hung, self.wall
+        if new is old:
+            return ""
+        self.hung = new
+        out = f"\x1b[1;1H{new[0]}" if new else ""
+        return out + (f"\x1b_Ga=d,d=I,i={old[1]},q=2\x1b\\" if old and (not new or new[1] != old[1]) else "")
 
     def _pictures(self) -> str:
         if self.pic is None:
@@ -478,8 +487,8 @@ class Terminal:
 
     def __exit__(self, *_):
         try:
-            self.pic = None
-            self.write(self._pictures() + self.MOUSE_OFF + self.OFF)
+            self.pic = self.wall = None
+            self.write(self._pictures() + self._wallpaper() + self.MOUSE_OFF + self.OFF)
             termios.tcsetattr(self.fd_in, termios.TCSADRAIN, self.saved)
         except (OSError, termios.error):
             pass
@@ -497,12 +506,12 @@ class Terminal:
         if (w, h) != (self.screen.w, self.screen.h):
             self.screen.resize(w, h)
             self.write("\x1b[0m\x1b[2J")
-            self._last = None
+            self._last = self.hung = None
             return True
         return False
 
     def draw(self) -> int:
-        s = self.screen.flush() + self._pictures()
+        s = self.screen.flush() + self._wallpaper() + self._pictures()
         if s:
             self.write("\x1b[?2026h" + s + "\x1b[?2026l")
         return len(s)

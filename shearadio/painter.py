@@ -21,10 +21,10 @@ from types import SimpleNamespace
 BEHIND = -1073741825                                       # below the text, and below cells that have a background color
 
 
-def kitty(img, cols, rows, ident, how, name) -> str:
+def kitty(img, cols, rows, ident, how, name, z=BEHIND) -> str:
     """Escape sequence that shows an RGB picture over cols by rows cells at the cursor, under the text."""
     h, w = img.shape[:2]
-    head = f"a=T,q=2,f=24,s={w},v={h},i={ident},p=1,c={cols},r={rows},C=1,z={BEHIND}"
+    head = f"a=T,q=2,f=24,s={w},v={h},i={ident},p=1,c={cols},r={rows},C=1,z={z}"
     if how == "file":                                      # same machine: hand over a file, the terminal deletes it
         with open(name, "wb") as f:
             f.write(img.tobytes())

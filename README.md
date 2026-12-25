@@ -23,7 +23,8 @@ whatever is on the air there right now.**
 
 > To my first best friend, my winter warrior, my dandelion eating sweet blue-eyed girl - pouncing through the Montana snow. You taught me how to be selfless and love unconditionally and without reason. We miss you Shea Bay - we love you Mama Bear.
 
-Shea trots through the city walk, runs the snowy trail, sleeps by the campfire, and has the best seat in the studio. The photos live in [`assets/shea`](assets/shea).
+Shea trots through the city walk, runs the snowy trail, sleeps by the campfire, and has the best seat in the studio. The photos live in [`assets/shea`](assets/shea),
+and turn on [her Rolodex](https://fourzerosix.github.io/SHEAradio/#shea) on the website.
 
 | | | |
 | --- | --- | --- |
@@ -136,6 +137,13 @@ No network handy? `shearadio --demo` builds a make-believe planet of synthesized
 ![The studio in dots, for terminals without pixels](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-dots-onair.png)
 
 Over SSH the default is dots, because real pixels need several megabytes a second. If your network does not mind: `shearadio --picture pixels`.
+
+### Wallpaper
+
+![The spectrum in front of Shea and Momma on the ocean](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-wallpaper.png)
+
+`y` hangs a photo behind the whole radio: Shea and Momma on the ocean, in color or in black and white. It is at its best behind the Spectrum and the other meters. `Esc` > Wallpaper
+also sets how bright it is, and `shearadio --wallpaper ocean` starts with it. Terminals with real pixels show the photo itself, the others show it in dots or blocks.
 
 ### Globes
 
@@ -333,7 +341,7 @@ That is all. There is no SHEAradio server.
 
 | Path | What |
 | --- | --- |
-| `~/.config/shearadio/config.json` | Settings. Everything in the menu, plus `record_dir`, `rewind_seconds` (180), `keep_seconds` (60), `export_dir`, `sync_ms` (0), `update_days` (7), `fps`, `picture`, `color`, `output`, `device`, `remote`, `splash` |
+| `~/.config/shearadio/config.json` | Settings. Everything in the menu, plus `record_dir`, `rewind_seconds` (180), `keep_seconds` (60), `export_dir`, `sync_ms` (0), `update_days` (7), `fps`, `picture`, `wallpaper`, `color`, `output`, `device`, `remote`, `splash` |
 | `~/.local/share/shearadio/` | Station book, favorites, presets, history, songs (SQLite), and voices |
 | `~/Music/SHEAradio/` | Recordings |
 
@@ -386,6 +394,9 @@ make dev && make check
 shearadio --demo --stage campfire
 make art                                # photos, banner and screenshots; needs Pillow and DejaVu Sans Mono
 ```
+
+**Adding photos of Shea to the website:** put them in `assets/shea` and push. Each new one gets a card at the end of the Rolodex. To give it a caption, a tab, or a place on
+a card with other prints of the same moment, add it to `site/photos.json`. File names under `hide` there stay off the site. The site gets smaller copies without camera data or location.
 
 The tests run a small fake radio industry on localhost (SHOUTcast, chunked AAC, HLS, a shortwave receiver, stations that hang up) and drive the real program in a
 pseudo-terminal. See [CONTRIBUTING.md](CONTRIBUTING.md) and [RELEASING.md](RELEASING.md).

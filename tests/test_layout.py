@@ -6,7 +6,7 @@ from shearadio.catalog import Catalog
 from shearadio.engine import Engine
 from shearadio.term import Screen
 from shearadio.themes import THEME_ORDER
-from shearadio.ui import App
+from shearadio.ui import FIND, App
 
 
 @pytest.fixture(scope="module")
@@ -181,3 +181,50 @@ def test_failed_station_moves_on(app):
         time.sleep(0.05)
     bad.url = url
     assert app.cur is good and bad.uuid in app.cat.dead
+
+
+@pytest.mark.parametrize("secs", [0.0, 0.3, 1.2])
+def test_hunt_shows_what_it_found_however_quick_it_was(app, monkeypatch, secs):
+    import time
+    picks = app.cat.stations[:30]
+
+    def fake(stations, on_found, stop, workers=8):
+        time.sleep(secs)
+        for s in stations:
+            app.cat.now[s.uuid] = ("Artist - Song 0", time.time())
+            on_found(s, "Artist - Song 0")
+    monkeypatch.setattr(app.cat, "hunt", fake)
+    app.scr.resize(120, 36)
+    app.overlay, app.menu, app.hunt_at = "", [], 0.0
+    app.query, app.back = 'playing:"song 0"', FIND
+    app.hunt("song 0", picks)
+    app.set_tab(FIND)
+    app.rows = []                                              # what the list showed before anybody answered
+    end = time.time() + secs + 1.5
+    while time.time() < end:
+        app.tick()
+        app.draw()
+        time.sleep(0.01)
+    assert app.hunting == "" and app.found == 30 and len(app.rows) == 30
+    app.cat.now.clear()
+
+
+def test_wallpaper_key_and_menu(app):
+    import time
+    app.menu, app.overlay = [], ""
+    for size in ((50, 16), (120, 36), (20, 5), (200, 50)):
+        app.scr.resize(*size)
+        for _ in range(3):
+            app.key("y")
+            for i in (0, 1, app.stages.index("Spectrum")):
+                app.set_stage(i)
+                for _ in range(3):
+                    app.draw()
+                    time.sleep(0.02)
+        assert app.wall.name == app.cfg["wallpaper"] == ""
+    app.sub("Wallpaper", app.wall_menu, 1)
+    app.menu_key("enter")
+    assert app.wall.name == "ocean"
+    app.draw()
+    app.menu.clear()
+    app.hang("")
