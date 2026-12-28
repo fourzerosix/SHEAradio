@@ -214,7 +214,7 @@ def test_wallpaper_key_and_menu(app):
     app.menu, app.overlay = [], ""
     for size in ((50, 16), (120, 36), (20, 5), (200, 50)):
         app.scr.resize(*size)
-        for _ in range(3):
+        for _ in range(len(app.wall.names()) if hasattr(app.wall, "names") else 4):
             app.key("y")
             for i in (0, 1, app.stages.index("Spectrum")):
                 app.set_stage(i)

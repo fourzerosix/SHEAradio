@@ -4,10 +4,14 @@
 
 *All the world, on one dial.*
 
-[![CI](https://github.com/fourzerosix/SHEAradio/actions/workflows/ci.yml/badge.svg)](https://github.com/fourzerosix/SHEAradio/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/shearadio)](https://pypi.org/project/shearadio/)
-[![Docker](https://img.shields.io/docker/v/fourzerosix/shearadio?sort=semver&label=docker)](https://hub.docker.com/r/fourzerosix/shearadio)
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-7ec8ff)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/fourzerosix/SHEAradio/ci.yml?branch=main&label=ci&logo=githubactions&logoColor=white)](https://github.com/fourzerosix/SHEAradio/actions/workflows/ci.yml)
+[![Pages](https://img.shields.io/github/actions/workflow/status/fourzerosix/SHEAradio/static.yml?branch=main&label=pages&logo=github)](https://fourzerosix.github.io/SHEAradio/)
+[![PyPI](https://img.shields.io/pypi/v/shearadio?label=pypi&logo=pypi&logoColor=white&color=7ec8ff)](https://pypi.org/project/shearadio/)
+[![Docker](https://img.shields.io/docker/v/fourzerosix/shearadio?sort=semver&label=docker&logo=docker&logoColor=white&color=7ec8ff)](https://hub.docker.com/r/fourzerosix/shearadio)
+[![Python](https://img.shields.io/badge/python-3.9%2B-7ec8ff?logo=python&logoColor=white)](https://pypi.org/project/shearadio/)
+[![OS](https://img.shields.io/badge/os-linux%20%7C%20macos-ffb05c)](#install)
+[![Docs](https://img.shields.io/badge/docs-github%20pages-ffb05c)](https://fourzerosix.github.io/SHEAradio/docs.html)
+[![License](https://img.shields.io/badge/license-GPL--3.0-ffb05c)](LICENSE)
 
 Remember lying in the dark with a clock radio, nudging the dial a hair at a time, when a voice in a language you could not name came up
 through the static and then sank again? This is that, for the whole planet, in a terminal window. **Spin a globe. Stop anywhere. Listen to
@@ -30,6 +34,12 @@ and turn on [her Rolodex](https://fourzerosix.github.io/SHEAradio/#shea) on the 
 | --- | --- | --- |
 | ![Shea on the couch with a toy](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/shea/shea-05-blue-eyes.jpg) | ![Shea running in a green field](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/shea/shea-04-running.jpg) | ![Shea in deep snow](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/shea/shea-07-snow.jpg) |
 
+Four prints made from her photos, big enough for paper, are in [`assets/art`](assets/art):
+
+| | | | |
+| --- | --- | --- | --- |
+| ![On the air](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/art/on-the-air.jpg) | ![Carrier wave](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/art/carrier-wave.jpg) | ![Every light is a station](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/art/every-light.jpg) | ![The long way home](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/art/the-long-way-home.jpg) |
+
 ## Contents
 
 1. [What it does](#what-it-does)
@@ -39,27 +49,31 @@ and turn on [her Rolodex](https://fourzerosix.github.io/SHEAradio/#shea) on the 
 5. [Finding stations, and songs](#finding-stations-and-songs)
 6. [Scanners, hams, whales and weather](#scanners-hams-whales-and-weather)
 7. [DJ Shea](#dj-shea)
-8. [Sound: effects, speakers, rewind, tape](#sound-effects-speakers-rewind-tape)
-9. [Nerd mode](#nerd-mode)
-10. [Keys and mouse](#keys-and-mouse)
-11. [Without the big screen](#without-the-big-screen)
-12. [Where the stations come from](#where-the-stations-come-from)
-13. [What leaves your machine](#what-leaves-your-machine)
-14. [Settings and files](#settings-and-files)
-15. [How it works](#how-it-works)
-16. [Troubleshooting](#troubleshooting)
-17. [Development](#development)
-18. [Roadmap](#roadmap)
+8. [Our own station](#our-own-station)
+9. [Send this song](#send-this-song)
+10. [Sound: effects, speakers, rewind, tape](#sound-effects-speakers-rewind-tape)
+11. [Nerd mode](#nerd-mode)
+12. [Keys and mouse](#keys-and-mouse)
+13. [Without the big screen](#without-the-big-screen)
+14. [Where the stations come from](#where-the-stations-come-from)
+15. [What leaves your machine](#what-leaves-your-machine)
+16. [Settings and files](#settings-and-files)
+17. [How it works](#how-it-works)
+18. [Troubleshooting](#troubleshooting)
+19. [Development](#development)
+20. [Roadmap](#roadmap)
 
 ## What it does
 
-- **A globe you can spin**, with real coastlines, daylight where the sun is, and every station a dot. Let go and it tunes in what is under the cross. Five styles, including topography and a snow globe that swirls when you spin it.
+- **A globe you can spin**, with real coastlines, rivers, borders and mountains, daylight where the sun is, and every station a dot. Let go and it tunes in what is under the cross. Five styles, including topography and a snow globe that swirls when you spin it.
 - **Tens of thousands of stations**, searched instantly by name, country, town, genre, mood, decade, language, bitrate, distance or time of day.
 - **Radio that is not a radio station**: ham operators, time signals and pilots through real shortwave receivers that *you* tune, police and fire scanners, stations run by AI agents,
   a satellite turned into sound, a beehive, a pond, and hydrophones where the killer whales are.
 - **Weather for the whole world**: spoken forecasts for 280 cities, pilot weather broadcasts from four continents, and rain on the windshield when it rains at the station.
 - **Real pictures** in terminals that can show pixels, and a wall of tiny lamps everywhere else. 31 stages to watch while you listen.
-- **DJ Shea**, close to the microphone and in no hurry. She announces stations and songs, reads the weather, speaks six languages, and knows Morse code. Offline, on your machine.
+- **DJ Shea**, close to the microphone and in no hurry. She announces stations and songs, reads the weather, speaks fifteen languages, and knows Morse code. Ask her for something sad from Brazil and she finds it. Offline, on your machine.
+- **Your own station**: a talk button, a stack of jams, and an address other people can tune in to.
+- **Send this song** to your phone or your mailbox.
 - **Pause and rewind live radio**, record it losslessly with a new file per song, keep the last minute after the fact, and export to MP3, FLAC, WAV or OGG.
 - **An effects pedalboard** with 13 pedals and a 10-band equalizer, seven vintage speakers, and static between stations.
 - **Nerd mode**: the whole signal path with live numbers.
@@ -111,6 +125,8 @@ overrides that. It adapts from 50x16 up, and looks best from about 120x36. A big
 8. Press `/`, type `genre:jazz country:japan`, press Enter twice.
 9. Press `x` and turn some knobs.
 10. Press `G` until you find the snow globe. Then spin it.
+11. Press `A` and type *something sad from Brazil*. Press `@` to send yourself the song.
+12. Press `o`. You have a radio station now.
 
 No network handy? `shearadio --demo` builds a make-believe planet of synthesized stations.
 
@@ -142,10 +158,14 @@ Over SSH the default is dots, because real pixels need several megabytes a secon
 
 ![The spectrum in front of Shea and Momma on the ocean](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-wallpaper.png)
 
-`y` hangs a photo behind the whole radio: Shea and Momma on the ocean, in color or in black and white. It is at its best behind the Spectrum and the other meters. `Esc` > Wallpaper
+`y` hangs a picture behind the whole radio: Shea and Momma on the ocean, in color or in black and white, or Shea at sunrise. It is at its best behind the Spectrum and the other meters. `Esc` > Wallpaper
 also sets how bright it is, and `shearadio --wallpaper ocean` starts with it. Terminals with real pixels show the photo itself, the others show it in dots or blocks.
 
 ### Globes
+
+![Montana, its rivers and its neighbors](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-montana.png)
+
+Zoom in with `]` and the map fills in: state and province lines, rivers, lakes, mountain ranges, peaks and the names of the seas.
 
 ![Topography](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-topography.png)
 
@@ -223,7 +243,7 @@ Open the **Air** shelf.
 
 ## DJ Shea
 
-Press `J`. With no extra download she has 97 recorded lines. With a voice installed she announces the station, the town, the hour there, and the songs, over the music, which ducks
+Press `J`. With no extra download she has 120 recorded lines. With a voice installed she announces the station, the town, the hour there, and the songs, over the music, which ducks
 politely. Between songs she might mention the weather at the station, tell you something about radio, remember Montana, or remind you that you are not alone. What she says also appears as text at the bottom of the screen.
 
 | Key | |
@@ -232,8 +252,8 @@ politely. Between songs she might mention the weather at the station, tell you s
 | `d` | a word from Shea, right now |
 | `W` | the weather where the station is |
 
-`Esc` > DJ Shea has the rest: how much she talks, whether she uses her voice, Morse code or a bit of both, a close warm microphone or a 1957 ribbon one, and whether she greets stations in their own language
-(English, Spanish, French, Italian, Portuguese and Hindi, with the Kokoro voice).
+`Esc` > DJ Shea has the rest: how much she talks, whether she uses her voice, Morse code or a bit of both, a close warm microphone or a 1957 ribbon one, and her personality (Sweetheart, Night owl, Trail guide, Mission control or Storyteller), and whether she greets
+stations in their own language.
 
 | Voice | Where | Get it |
 | --- | --- | --- |
@@ -243,6 +263,61 @@ politely. Between songs she might mention the weather at the station, tell you s
 | espeak | Linux | from your package manager; charmingly mechanical |
 
 `shearadio voice test "Hello, sugar"` makes her say anything. It all runs on your machine. Her lines are in [`dj.py`](shearadio/dj.py) and easy to add to.
+
+### Her languages
+
+With the Kokoro voice she speaks English, Spanish, French, Italian, Portuguese and Hindi. Nine more are small voices of their own, 19 to 59 MB each: German, Dutch, Norwegian, Icelandic, Ukrainian,
+Greek, Catalan, Polish and Russian. Pick them under `Esc` > DJ Shea > Languages, or:
+
+```bash
+pipx inject shearadio "piper-tts<2"     # once; with pip: pip install "shearadio[languages]"
+shearadio voice install german
+```
+
+### Ask Shea
+
+![Ask Shea](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-ask.png)
+
+`A` opens a conversation. Out of the box she understands moods, places, genres and decades: *something sad from Brazil*, *80s music*, *take me to Lisbon*, *help me sleep*, *can I hear the whales*.
+If you ask for a song or a band, she asks around who is playing it.
+
+Give her a language model and she can really talk, and she writes her own introductions instead of using her lines. Any server that speaks the OpenAI chat format will do:
+
+```bash
+ollama pull llama3.2 && shearadio mind on        # Ollama on this computer (ollama.com)
+shearadio mind http://gpu01:8000/v1              # or another machine: vLLM, llama.cpp, LM Studio
+SHEA_MIND_KEY=... shearadio                      # if the server wants a key
+shearadio ask something for a long drive         # also works without the big screen
+```
+
+It is off until you turn it on. If the model is slow or gone, she goes back to her own lines and the music never waits. A language model can make things up, so do not quote her.
+
+## Our own station
+
+![Shea FM](https://raw.githubusercontent.com/fourzerosix/SHEAradio/main/assets/images/screenshot-booth.png)
+
+`o` opens the booth of Shea FM, in Helena, Montana. Four original jams come with it, played by the house band, The Sled Dogs. Put your own in `~/Music/SHEAradio/Jams` (MP3, FLAC, OGG, M4A, WAV).
+
+| Key | |
+| --- | --- |
+| `Space` | talk. With the mouse, hold the button down while you speak. The music makes room for you |
+| `Enter`, `a`, `n`, `m` | play this jam, queue it, next one, music off |
+| `s`, `t` | DJ Shea says something, or says exactly what you type |
+| `l` | go on the air. The window shows the address to give to people: it opens in any browser, and in any SHEAradio |
+| `w` | who can tune in: only this computer (the default) or your whole network |
+
+The microphone is only open while you talk, and you do not hear yourself, so nothing howls. To reach people outside your network, add your Icecast server to the settings:
+`"station_icecast": "http://source:password@radio.example.org:8000/shea.mp3"`. The house tunes are free to broadcast. For other people's records you usually need a licence.
+
+## Send this song
+
+`@` sends what you are hearing, with the station, the time and a link to find it again.
+
+- **A code to scan** works right away with any phone camera.
+- **Push to your phone** uses [ntfy](https://ntfy.sh), a free app without an account. The first time, SHEAradio makes up a private channel for you and shows a code for it.
+- **Email** goes through your own mail server: run `shearadio send setup` once. Or let `@` open your mail program with the message written.
+
+`shearadio send` does the same from another terminal, and `shearadio ctl send` from a hotkey.
 
 ## Sound: effects, speakers, rewind, tape
 
@@ -335,13 +410,16 @@ Stations come and go: if one will not play, SHEAradio says why, dims it for thre
 - The station's position, rounded to about 10 km, to Open-Meteo for the weather. Never yours. Turn it off in the menu.
 - Votes, only when you choose "Vote for this station". Voice downloads from GitHub, only when you ask.
 
+- Only if you turn them on: what is playing, the station, its town and time, and what you type to Shea, to the language model server *you* chose; a song you send, to your ntfy channel or your mail server;
+  and Shea FM, to whoever you let tune in. All three are off by default.
+
 That is all. There is no SHEAradio server.
 
 ## Settings and files
 
 | Path | What |
 | --- | --- |
-| `~/.config/shearadio/config.json` | Settings. Everything in the menu, plus `record_dir`, `rewind_seconds` (180), `keep_seconds` (60), `export_dir`, `sync_ms` (0), `update_days` (7), `fps`, `picture`, `wallpaper`, `color`, `output`, `device`, `remote`, `splash` |
+| `~/.config/shearadio/config.json` | Settings. Everything in the menu, plus `record_dir`, `rewind_seconds` (180), `keep_seconds` (60), `export_dir`, `sync_ms` (0), `update_days` (7), `fps`, `picture`, `wallpaper`, `station_name`, `station_port` (8406), `station_icecast`, `jam_dir`, `send_phone`, `send_email`, `mind_url`, `mind_model`, `color`, `output`, `device`, `remote`, `splash` |
 | `~/.local/share/shearadio/` | Station book, favorites, presets, history, songs (SQLite), and voices |
 | `~/Music/SHEAradio/` | Recordings |
 
@@ -366,7 +444,9 @@ receiver -> own KiwiSDR client (websocket, ADPCM) -----------------+-> 3 minute 
 | `catalog.py`, `sources.py` | Station book, search, shelves, hunt; everything that fetches lists |
 | `stream.py`, `kiwi.py` | Icecast, SHOUTcast, playlists; shortwave receivers |
 | `engine.py`, `dsp.py`, `effects.py` | Receiver, rewind, recording, speakers, equalizer, effects |
-| `dj.py`, `weather.py`, `facts.py` | DJ Shea and what she knows |
+| `dj.py`, `tongues.py`, `mind.py`, `weather.py`, `facts.py` | DJ Shea, her languages and personalities, what she thinks with and what she knows |
+| `booth.py`, `jams.py` | Our own station: mixer, microphone, stream server; the house band |
+| `send.py`, `extras.py` | Sending songs; the windows for all of this |
 | `tapes.py`, `nerd.py` | Recordings and export; nerd mode |
 | `ui.py`, `cli.py`, `control.py` | Interface, commands, remote control |
 
@@ -393,6 +473,7 @@ receiver -> own KiwiSDR client (websocket, ADPCM) -----------------+-> 3 minute 
 make dev && make check
 shearadio --demo --stage campfire
 make art                                # photos, banner and screenshots; needs Pillow and DejaVu Sans Mono
+python scripts/build_prints.py          # the posters; needs cairocffi and opencv-python-headless too
 ```
 
 **Adding photos of Shea to the website:** put them in `assets/shea` and push. Each new one gets a card at the end of the Rolodex. To give it a caption, a tab, or a place on

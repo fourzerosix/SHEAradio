@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+- A far more detailed map: coastlines, lakes, rivers, borders, states and provinces, and the names of seas, ranges, peaks and states. Zoom goes to x90. Terrain is smooth up close.
+- Shea FM, our own station, on `o`: a talk button, a stack of jams (four original tunes included, plus your own), DJ Shea on request, and an address other people can tune in to.
+- Send this song to your phone or email, on `@`: a code to scan, a push through ntfy, email, your mail program, or the clipboard.
+- Ask Shea, on `A`: moods, places, genres and decades in plain words. With a language model (Ollama, or any OpenAI-style server) she can really talk, and writes her own lines.
+- DJ Shea: five personalities; nine more languages (German, Dutch, Norwegian, Icelandic, Ukrainian, Greek, Catalan, Polish, Russian); 120 recorded lines, some of them for the family.
+- Four prints made from Shea's photos in `assets/art`, and one of them as a wallpaper.
+- More than a hundred new interesting facts.
+- Website: genre picker, search, favorites, zoom, links to stations, Shea FM, and all stations a browser can play, refreshed every week.
+- Stations named after a state are placed in that state, not in a small town of the same name.
+
 ## 0.3.0
 - Real pictures: terminals with the kitty graphics protocol (kitty, Ghostty, WezTerm, Konsole) show true pixels. Everywhere else, a new two-by-four dot style replaces the blocks. `I` switches.
 - Shea, the walker, the whale and every radio redrawn with smooth curves, light and shadow. Photos at full sharpness.

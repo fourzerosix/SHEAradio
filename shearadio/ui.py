@@ -19,11 +19,14 @@ from .dj import DJ, MANNER, MICS, TALK, engines, install, oclock
 from .dsp import FREQS, PRESET_ORDER, SPEAKER_ORDER, Spectrum
 from .effects import SCENES, load_scene
 from .geo import PLACED, distance_km, norm, sun_altitude
-from .facts import RADIO, Reel
+from .facts import HUSKY, RADIO, WONDER, Reel
 from .globe import STYLES, Globe
 from .painter import Painter, Studio
 from .term import BOLD, CLUSTER0, cluster, fit, mix, text_width
 from .themes import THEME_ORDER, Colors
+from .extras import Extras
+from .mind import Mind
+from .tongues import PERSONAS
 from .wall import LIGHT, WALLS, Wall
 from .weather import SNOW, Desk
 
@@ -36,12 +39,12 @@ HELP = [
     ("L", "jump to live"), ("n / p", "next / previous station"), ("r", "teleport: a random station"), ("s", "scan: 10 seconds of each"),
     ("D", "dawn patrol: where it is morning now"), ("- / =", "volume"), ("m / 0", "mute / switch off"), ("1-9", "presets (P then 1-9 stores)"), ("S", "sleep timer"),
     ("SOUND", ""), ("x", "effects pedalboard"), ("e", "equalizer"), ("t / T", "speaker: Hi-Fi, Car, Transistor..."),
-    ("TAPE", ""), ("R", "record the station / stop"), ("K", "keep the last minute you heard"), ("O", "tape everything, effects and DJ too"), ("E", "your tapes: play, export, open"),
-    ("SHEA", ""), ("J", "DJ Shea on / off"), ("d", "a word from Shea"), ("W", "the weather where the station is"),
+    ("TAPE", ""), ("R", "record the station / stop"), ("K", "keep the last minute you heard"), ("O", "tape everything, effects and DJ too"), ("E", "your tapes: play, export, open"), ("@", "send this song to my phone or email"), ("o", "our own station: talk, play jams"),
+    ("SHEA", ""), ("J", "DJ Shea on / off"), ("d", "a word from Shea"), ("A", "ask Shea, or just talk to her"), ("W", "the weather where the station is"),
     ("FIND", ""), ("/", "search"), ("k", "peek: what are these stations playing?"), ("H", "hunt for a song or artist on the air"), ("g", "go to a city or country"), ("Tab", "switch globe / list"),
     ("*  b", "favorite this station, bookmark this song"),
     ("LOOK", ""), ("Arrows", "spin the globe (or drag it)"), ("[ / ]", "zoom out / in (or wheel)"), ("a", "auto-tune when the globe stops"), ("G", "globe style: topography, snow globe..."),
-    ("v / V", "next / previous stage"), ("w", "back to the globe"), ("I", "picture style: pixels, dots, blocks"), ("f", "full-screen stage"), ("c / C", "next / previous theme"), ("B", "theme background on / off"), ("y", "wallpaper: Shea and Momma, the ocean"),
+    ("v / V", "next / previous stage"), ("w", "back to the globe"), ("I", "picture style: pixels, dots, blocks"), ("f", "full-screen stage"), ("c / C", "next / previous theme"), ("B", "theme background on / off"), ("y", "wallpaper: the ocean, sunrise"),
     ("{ / }", "browser narrower / wider"), ("F", "interesting facts on / off"), ("N", "nerd mode"), ("i", "station details"), ("u", "update the station book"), ("Esc", "menu"), ("q", "quit"),
 ]
 DEDICATION = ("To my first best friend, my winter warrior, my dandelion eating sweet blue-eyed girl - pouncing through the Montana snow. "
@@ -50,7 +53,7 @@ FRAME = ("t", "dt", "left", "right", "bass", "mid", "high", "beat", "volume", "m
          "sun", "pop", "talking", "tuned", "local", "lvl", "stereo", "sky", "temp")
 
 
-class App:
+class App(Extras):
     def __init__(self, term, engine, cat, cfg, start=None, sync=True, painter=False):
         self.term, self.scr, self.eng, self.cat, self.cfg = term, term.screen if term else None, engine, cat, cfg
         self.world = cat.world
@@ -117,6 +120,12 @@ class App:
         self.dj.mic = cfg.get("dj_mic") if cfg.get("dj_mic") in MICS else MICS[0]
         self.dj.tongues = bool(cfg.get("dj_tongues", True))
         self.dj.extra = self.small_talk
+        self.dj.persona = cfg.get("dj_persona") if cfg.get("dj_persona") in PERSONAS else next(iter(PERSONAS))
+        self.mind = self.dj.mind = Mind(cfg)
+        self.dj.facts = self.facts_now
+        self.chat, self.thinking, self.minds = [], False, []
+        self.sending, self.code, self.code_text = None, [], []
+        self.booth, self.crate, self.crate_at, self.air, self.holding, self.booth_hot, self.booth_box = None, [], 0, "", 0.0, [], (0, 0, 0, 0)
         engine.speak = self.dj.render
         engine.sync = float(cfg.get("sync_ms", 0)) / 1000
         if cfg.get("dj", False):
@@ -257,7 +266,7 @@ class App:
             return ""
         if r and random.random() < 0.6:
             return self.dj_line("snow") if r.code in SNOW and random.random() < 0.4 else r.spoken(c.city or self.world.countries.get(c.cc, "that part of the world"))
-        return "Did you know? " + random.choice(RADIO)
+        return "Did you know? " + random.choice(random.choice((RADIO, WONDER, HUSKY)))
 
     @staticmethod
     def dj_line(kind):
@@ -339,6 +348,8 @@ class App:
         self.backup = [b for b in backup if b is not s][:6]
         self.rx, self.rx_left = None, []
         self.dj.hush()
+        if s.uuid == "sheafm":
+            self.start_booth()
         if s.src == "spot":
             self.rx_left = kiwi.ranked([q for q in self.cat.stations if q.src == "kiwi" and q.uuid not in self.cat.dead], s.lat, s.lon)[:6]
             if not self.rx_left:
@@ -615,6 +626,8 @@ class App:
                     self.backup = rest
                 elif self.scan_at:
                     self.step(1)
+            elif kind == "asked":
+                self.answered(*v)
             elif kind == "sync":
                 self.sync_state = v
             elif kind == "synced":
@@ -649,6 +662,13 @@ class App:
             self.preset(int(arg))
         elif cmd == "star":
             self.key("b")
+        elif cmd == "send":
+            self.send_quick()
+        elif cmd == "ask":
+            self.ask(arg)
+        elif cmd in ("talk", "onair"):
+            b = self.start_booth()
+            b.talk(not b.mic) if cmd == "talk" else self.go_on_air()
         else:
             self.key({"pause": " ", "next": "n", "prev": "p", "random": "r", "mute": "m", "live": "L", "record": "R", "off": "0", "keep": "K"}.get(cmd, ""))
 
@@ -671,11 +691,13 @@ class App:
             return self.type_key(k)
         if self.menu:
             return self.menu_key(k)
-        if self.overlay == "fx" and self.fx_key(k):
+        if self.overlay == "fx" and self.fx_key(k) or self.overlay == "booth" and self.booth_key(k):
             return
+        if self.overlay == "booth" and k in ("esc", "q"):
+            self.booth.talk(False)
         if self.overlay == "nerd" and k not in ("N", "esc", "q"):
             pass
-        elif self.overlay and (self.overlay != "fx" or k in ("esc", "enter", "q")) and k != "C-c":
+        elif self.overlay and (self.overlay not in ("fx", "booth") or k in ("esc", "enter", "q")) and k != "C-c":
             self.overlay = ""
             return
         listy = self.focus == "list" and not self.full
@@ -792,6 +814,12 @@ class App:
                 self.dj.aside()
             else:
                 self.flash(self.dj_line(random.choice(("love", "montana", "radio"))), 9)
+        elif k == "A":
+            self.open_ask()
+        elif k == "@":
+            self.open_send()
+        elif k == "o":
+            self.open_booth()
         elif k == "E":
             self.open_tapes()
         elif k == "K":
@@ -866,9 +894,18 @@ class App:
     def type_key(self, k):
         if k == "C-c":
             self.running = False
-        elif self.prompt in ("place", "hunt"):
+        elif self.prompt:
             if k == "esc":
+                if self.prompt == "ask":
+                    self.overlay = ""
                 self.prompt = ""
+            elif k == "enter" and self.prompt == "ask":
+                t, self.ptext = self.ptext, ""
+                self.ask(t)
+            elif k == "enter" and self.prompt == "say":
+                self.prompt = ""
+                if self.ptext.strip():
+                    self.shea_says(self.ptext.strip())
             elif k == "enter" and self.prompt == "hunt":
                 self.prompt = ""
                 if self.ptext.strip():
@@ -1011,6 +1048,9 @@ class App:
             ("Effects presets", "", lambda: self.sub("Effects", lambda: [(n, "", lambda n=n: self.scene(n)) for n in SCENES], self.fx_scene)),
             ("Equalizer presets", e.chain.preset, lambda: self.sub("Equalizer", lambda: [(n, "", lambda n=n: e.chain.set_preset(n)) for n in PRESET_ORDER], 0)),
             ("DJ Shea", "on" if self.dj.on else "off", lambda: self.sub("DJ Shea", self.dj_menu, 0)),
+            ("Ask Shea", "A", lambda: self.key_now("A")),
+            ("Send this song to me", "@", lambda: self.key_now("@")),
+            ("Our own station", "o", lambda: self.key_now("o")),
             ("Even out station loudness", self.onoff("level"), self.toggle("level", True, lambda v: setattr(e.chain, "level_on", v))),
             ("Static between stations", self.onoff("static"), self.toggle("static", True, lambda v: setattr(e, "static_on", v))),
             ("Auto-tune when the globe stops", self.onoff("autotune"), self.toggle("autotune", True)),
@@ -1063,6 +1103,8 @@ class App:
             d.talk = self.cfg["dj_talk"] = TALK[(TALK.index(d.talk) + 1) % len(TALK)]
         have = next((n for n, h, ok in engines() if h and ok), "recorded lines only")
         return [("In the booth", "on" if d.on else "off", self.toggle_dj), ("Announces", d.talk, talk), ("Speaks in", d.manner, turn("manner", MANNER)), ("Microphone", d.mic, turn("mic", MICS)),
+                ("Personality", d.persona, self.next_persona), ("Her mind", self.cfg.get("mind_model", "on") if self.cfg.get("mind") else "her own lines", lambda: self.sub("Her mind", self.mind_menu)),
+                ("Languages", "", lambda: self.sub("Languages", self.tongue_menu)),
                 ("Uses the station's language", "on" if d.tongues else "off", lambda: (setattr(d, "tongues", not d.tongues), self.cfg.__setitem__("dj_tongues", d.tongues))),
                 ("A word from Shea", "d", lambda: self.key("d")), ("The weather there", "W", self.say_weather), ("Voice", have, lambda: None),
                 ("Fetch her voice", "one download", self.fetch_voice), ("Is this thing on?", "", lambda: d.clip("test") if d.on else self.toggle_dj())]
@@ -1086,7 +1128,7 @@ class App:
         elif k in ("pgup", "pgdn", "home", "end"):
             m[2] = max(0, min({"pgup": m[2] - 8, "pgdn": m[2] + 8, "home": 0, "end": 999}[k], len(items) - 1))
         elif k in ("enter", " ", "right"):
-            if len(self.menu) > 1 and m[0] not in ("DJ Shea", "Tapes", "Tape", "Wallpaper"):
+            if len(self.menu) > 1 and m[0] not in ("DJ Shea", "Tapes", "Tape", "Wallpaper", "Her mind", "Languages", "Send this song"):
                 items[m[2]][2]()
                 if self.menu:
                     self.menu.pop()
@@ -1100,6 +1142,10 @@ class App:
     # ---- mouse ------------------------------------------------------------------------------------------------------------------
     def mouse(self, kind, y, x):
         L = self.lay
+        if kind == "up" and self.holding:
+            if time.monotonic() - self.holding > 0.4:                        # you held the button down: that was all you wanted to say
+                self.booth.talk(False)
+            self.holding = 0.0
         if kind == "up":
             d, self.drag = self.drag, None
             if d and d[0] == "globe" and not d[3]:                          # a click, not a drag
@@ -1122,8 +1168,10 @@ class App:
             return
         if self.overlay == "fx" and self.fx_mouse(kind, y, x):
             return
+        if self.overlay == "booth" and self.booth_mouse(kind, y, x):
+            return
         if self.overlay and kind == "down" and self.overlay != "fx":
-            self.overlay = ""
+            self.overlay = self.prompt = ""
             return
         if self.drag and kind == "drag":
             d = self.drag
@@ -1787,7 +1835,7 @@ class App:
             self.key(ev[1])
         elif ev[0] == "text":
             for ch in ev[1]:
-                if self.typing or self.prompt == "place":
+                if self.typing or self.prompt and self.prompt != "preset":
                     self.key(ch)
         else:
             self.mouse(ev[1], ev[2], ev[3])
@@ -1815,6 +1863,8 @@ class App:
         for q in (self.painter, self.spare):
             if q:
                 q.close()
+        if self.booth:
+            self.booth.close()
         self.wall.drop()
         if self.nerd:
             self.nerd.close()

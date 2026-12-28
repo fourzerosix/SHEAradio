@@ -5,7 +5,9 @@ name: Deploy site to Pages
 on:
   push:
     branches: [main]
-    paths: ["site/**", "README.md", "CHANGELOG.md", "assets/**", "shearadio/__init__.py", "shearadio/data/dj/**", ".github/workflows/static.yml"]
+    paths: ["site/**", "README.md", "CHANGELOG.md", "assets/**", "shearadio/__init__.py", "shearadio/data/dj/**", "shearadio/jams.py", "shearadio/catalog.py", "shearadio/dj.py", ".github/workflows/static.yml"]
+  schedule:
+    - cron: "37 9 * * 1"      # Monday mornings: a fresh station book for the web player
   workflow_dispatch:
 
 permissions:
@@ -27,10 +29,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Install pandoc, Pillow and ffmpeg
+      - name: Install pandoc, Pillow, numpy, scipy and ffmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y pandoc python3-pil ffmpeg
+          sudo apt-get install -y pandoc python3-pil python3-numpy python3-scipy ffmpeg
 
       - name: Build the site
         run: bash site/build.sh public

@@ -61,6 +61,44 @@ class City:
         self.name, self.cc, self.region, self.lat, self.lon, self.pop, self.tz = name, cc, region, lat, lon, pop, tz
 
 
+def unit(lat, lon):
+    """Unit vectors: x toward 90 E, y toward the pole, z toward 0 N 0 E."""
+    la, lo = np.asarray(lat, float) * RAD, np.asarray(lon, float) * RAD
+    return np.stack((np.cos(la) * np.sin(lo), np.sin(la), np.cos(la) * np.cos(lo)), axis=-1)
+
+
+class Lines:
+    """Vector lines for close views, with less detail the farther away you are."""
+    BORDER, STATE, RIVER = 0, 1, 2
+
+    def __init__(self, b):
+        n, m = np.frombuffer(b, "<u4", 2).tolist()
+
+        def whole(at):
+            z = sum(np.frombuffer(b, np.uint8, n, at + i * n).astype(np.int64) << (8 * i) for i in range(3))
+            return np.cumsum(np.where(z & 1, -(z >> 1) - 1, z >> 1)) * 0.006
+        lon, lat = whole(8) - 180, 90 - (180 - whole(8 + 3 * n))
+        size = np.frombuffer(b, "<u4", m, 8 + 7 * n)
+        kind = np.frombuffer(b, np.uint8, m, 8 + 7 * n + 4 * m)
+        self.level = np.frombuffer(b, np.uint8, n, 8 + 6 * n)
+        self.line = np.repeat(np.arange(m), size)
+        self.kind, self.rank = np.repeat(kind // 32, size), np.repeat(kind % 32, size) / 2
+        self.xyz = unit(lat, lon).astype(np.float32)
+        self.cache = {}
+
+    def pick(self, level, rank):
+        """Segments worth drawing: (start vectors, end vectors, kind)."""
+        key = level, rank
+        if key not in self.cache:
+            i = np.nonzero((self.level <= level) & (self.rank <= rank))[0]
+            a, b = i[:-1], i[1:]
+            ok = self.line[a] == self.line[b]
+            if len(self.cache) > 8:
+                self.cache.clear()
+            self.cache[key] = self.xyz[a[ok]], self.xyz[b[ok]], self.kind[a[ok]]
+        return self.cache[key]
+
+
 class World:
     def __init__(self):
         meta = json.loads(_read("world.json.gz"))
@@ -87,7 +125,7 @@ class World:
                 self.by_name.setdefault(norm(c.name[:-5]), []).insert(0, c)       # New York is New York City
         self.city_lat = np.array([c.lat for c in self.cities])
         self.city_lon = np.array([c.lon for c in self.cities])
-        self._relief = self._lights = None
+        self._relief = self._lights = self._fine = self._lines = self._names = None
         self._buckets = {}
         for i, c in enumerate(self.cities):
             self._buckets.setdefault((math.floor(c.lat), math.floor(c.lon)), []).append(i)
@@ -119,6 +157,35 @@ class World:
             np.add.at(a, (((90 - self.city_lat) * 4).astype(int).clip(0, 719), ((self.city_lon + 180) * 4).astype(int) % 1440), p ** 0.55 / 900)
             self._lights = np.clip(a * 1.1 + gaussian_filter(a, 1.0) * 3.0, 0, 1) ** 0.75
         return self._lights
+
+    @property
+    def fine(self):
+        """Land and lakes at a fortieth of a degree, one bit each: 7200 by 14400."""
+        if self._fine is None:
+            a = np.frombuffer(_read("fine.bin.gz"), np.uint8).reshape(7200, 1800)
+            self._fine = np.bitwise_xor.accumulate(a, axis=0)
+        return self._fine
+
+    def land(self, lat, lon):
+        """Dry land? For arrays of radians. Lakes are not."""
+        iy = np.clip(((0.5 - lat / math.pi) * 7200).astype(np.int32), 0, 7199)
+        ix = ((lon / (2 * math.pi) + 0.5) * 14400).astype(np.int32) % 14400
+        return (self.fine[iy, ix >> 3] >> (7 - (ix & 7)).astype(np.uint8)) & 1 > 0
+
+    @property
+    def lines(self):
+        """Borders, state lines and rivers."""
+        if self._lines is None:
+            self._lines = Lines(_read("lines.bin.gz"))
+        return self._lines
+
+    @property
+    def names(self):
+        """Seas, ranges, peaks and states: (name, unit vectors, kind, how close to be before it shows)."""
+        if self._names is None:
+            rows = json.loads(_read("names.json.gz"))
+            self._names = [r[0] for r in rows], unit([r[1] for r in rows], [r[2] for r in rows]), [r[3] for r in rows], np.array([r[4] for r in rows])
+        return self._names
 
     # ---- lookups ------------------------------------------------------------------------
     def country_at(self, lat, lon) -> str:
@@ -206,13 +273,20 @@ class World:
             k = norm(part)
             if len(k) < 2:
                 continue
+            r = self.regions.get((cc, k))
             for c in self.by_name.get(k, ()):
-                if c.cc == cc:
+                if c.cc == cc and (r is None or c.pop > 200000):             # Wyoming is a state first, and a town in Michigan second
                     return c.lat, c.lon, c, CITY
-            c = self.regions.get((cc, k))
+            c = r
             if c:
                 return self._jitter(c, key, 0.10) + (c, REGION)
         words = norm(name).split()
+        for n in (2, 1):                                                         # "Montana Public Radio"
+            for i in range(len(words) - n + 1):
+                k = " ".join(words[i:i + n])
+                c = self.regions.get((cc, k)) if len(k) > 3 and k not in _NOT_PLACES else None
+                if c and not any(q.cc == cc and q.pop > 200000 for q in self.by_name.get(k, ())):
+                    return self._jitter(c, key, 0.10) + (c, REGION)
         best = None
         for n in (3, 2, 1):
             for i in range(len(words) - n + 1):

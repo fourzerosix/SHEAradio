@@ -20,7 +20,7 @@ from .audio import find_ffmpeg
 from .term import HAS, REV, Screen, pack, unrgb
 
 DATA = Path(__file__).resolve().parent / "data" / "wall"
-WALLS = {"ocean": "Shea and Momma on the ocean", "ocean-bw": "Shea and Momma, black and white"}
+WALLS = {"ocean": "Shea and Momma on the ocean", "ocean-bw": "Shea and Momma, black and white", "sunrise": "Shea at sunrise, a print"}
 LIGHT = {"faint": 46.0, "soft": 92.0, "bright": 135.0}                  # how light the lightest part may get
 _photo = {}
 

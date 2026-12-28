@@ -8,10 +8,12 @@ import time
 import numpy as np
 
 from .braille import WEIGHT
-from .geo import RAD, World, sun_position
+from .geo import RAD, World, sun_position, unit
 from .term import BOLD, mix, pack, text_width, unrgb
 
-ZMIN, ZMAX = 0.7, 60.0
+ZMIN, ZMAX = 0.7, 90.0
+CLOSE = 1.6                                             # from here on, borders are lines instead of the edge between two colors
+RIVER = {"Blueprint": np.array((120.0, 180, 255)), "City lights": np.array((40.0, 72, 120)), "Topography": np.array((96.0, 176, 240)), "Snow globe": np.array((150.0, 190, 235))}
 STYLES = ("Map", "Topography", "City lights", "Snow globe", "Blueprint")
 RAMP = np.array([(34, 92, 60), (70, 128, 66), (138, 156, 76), (190, 166, 96), (170, 122, 78), (138, 98, 80), (196, 190, 190), (255, 255, 255)], np.float32)     # lowland to summit
 _W = WEIGHT[None, :, None, :]
@@ -39,10 +41,7 @@ class Globe:
         self.city_xyz = self._unit(world.city_lat[:2500], world.city_lon[:2500])
         self.moved = 0.0                                    # when the view last moved
 
-    @staticmethod
-    def _unit(lat, lon):
-        la, lo = np.asarray(lat) * RAD, np.asarray(lon) * RAD
-        return np.stack((np.cos(la) * np.sin(lo), np.sin(la), np.cos(la) * np.cos(lo)), axis=-1)
+    _unit = staticmethod(unit)
 
     def set_stations(self, lat, lon):
         self.lat_s, self.lon_s = np.nan_to_num(np.asarray(lat, float), nan=-999), np.nan_to_num(np.asarray(lon, float))
@@ -166,7 +165,8 @@ class Globe:
         iy = np.clip(((0.5 - lat / math.pi) * wd.gh).astype(np.int32), 0, wd.gh - 1)
         ix = ((lon / (2 * math.pi) + 0.5) * wd.gw).astype(np.int32) % wd.gw
         ids = np.where(disc, wd.grid[iy, ix], 0)
-        land = ids > 0
+        land = wd.land(lat, lon) & disc
+        ids = np.where(land, ids, 0)
         edge = np.zeros_like(land)
         coast = np.zeros_like(land)
         for ax in (0, 1):
@@ -175,10 +175,17 @@ class Globe:
             diff = a != b
             sl0 = (slice(1, None),) if ax == 0 else (slice(None), slice(1, None))
             sl1 = (slice(None, -1),) if ax == 0 else (slice(None), slice(None, -1))
-            coast[sl0] |= diff & (b == 0) & (a > 0)
-            coast[sl1] |= diff & (a == 0) & (b > 0)
-            edge[sl0] |= diff & (a > 0) & (b > 0)
+            la_, lb_ = (land[1:], land[:-1]) if ax == 0 else (land[:, 1:], land[:, :-1])
+            coast[sl0] |= la_ & ~lb_
+            coast[sl1] |= lb_ & ~la_
+            if self.zoom < CLOSE:
+                edge[sl0] |= diff & (a > 0) & (b > 0)
         coast &= disc & (q < 0.992)
+        state = river = np.zeros_like(land)
+        if self.zoom >= CLOSE:
+            edge, state, river = self._lines(w, h, R)
+            edge, river = edge & (land | (ids > 0)), river & ~edge
+            state = state & land & ~edge & ~river
         # latitude and longitude lines, only over water
         step = 15.0 if self.zoom < 3 else 5.0 if self.zoom < 12 else 1.0
         g1, g2 = np.floor(lat / RAD / step).astype(np.int32), np.floor(lon / RAD / step).astype(np.int32)
@@ -212,7 +219,13 @@ class Globe:
         if style in ("Topography", "City lights"):
             ry, rx = np.clip((iy * (720 / wd.gh)).astype(np.int32), 0, 719), (ix * (1440 / wd.gw)).astype(np.int32) % 1440
         if style == "Topography":
-            z, sh = (np.where(land, a[ry, rx], 0) for a in wd.relief)
+            if self.zoom < 5:
+                z, sh = (np.where(land, a[ry, rx], 0) for a in wd.relief)
+            else:                                                                 # close up: slopes instead of steps
+                fy, fx = np.clip((0.5 - lat / math.pi) * 720 - 0.5, 0, 718.99), (lon / (2 * math.pi) + 0.5) * 1440 - 0.5
+                y0_, x0_ = fy.astype(np.int32), np.floor(fx).astype(np.int32)
+                ty, tx, x1_ = fy - y0_, fx - x0_, (x0_ + 1) % 1440
+                z, sh = (np.where(land, (a[y0_, x0_ % 1440] * (1 - tx) + a[y0_, x1_] * tx) * (1 - ty) + (a[y0_ + 1, x0_ % 1440] * (1 - tx) + a[y0_ + 1, x1_] * tx) * ty, 0) for a in wd.relief)
             zc, shc = avg(z) / np.maximum(landf, 1e-3), avg(sh) / np.maximum(landf, 1e-3)
             lv = np.clip(zc * 1.5, 0, 1) ** 0.7 * (len(RAMP) - 1.001)
             k = lv.astype(int)
@@ -238,7 +251,7 @@ class Globe:
         halo = back + (np.array(unrgb(mix(c.sea, c.curve, 0.45))) - back) * air
         bg = bg * cov[..., None] + halo * (1 - cov[..., None])
         stip = land & ((xx + yy) % 2 == 0) & ((yy % 2 == 0) | (lit > 0.5))
-        line = _cells(coast | edge, h, w)
+        line = _cells(coast | edge | state | river, h, w)
         bits = np.where(line > 0, line, 0)
         soft = _cells(stip, h, w)
         near = (line > 0)
@@ -262,11 +275,34 @@ class Globe:
             fgl = np.where((soft > 0)[..., None] & ~near[..., None], np.array((255, 222, 160)) * (0.55 + 0.45 * np.clip(gl * 2, 0, 1)), fgl * 0.9)
         elif style == "Snow globe":
             fgl = np.where(cl[..., None], np.array((255.0, 255, 255)), np.array((170.0, 188, 216)))
+        if self.zoom >= CLOSE:                                              # rivers blue, state lines quieter than borders
+            main, wet, st = cl | (_cells(edge, h, w) > 0), _cells(river, h, w) > 0, _cells(state, h, w) > 0
+            fgl = np.where((wet & ~main)[..., None], RIVER[style] if style in RIVER else np.array((84.0, 158, 226)), np.where((st & ~main & ~wet)[..., None], ground * 0.86 + (10, 4, 0), np.where((main & ~cl)[..., None], ground * 1.2 + (34, 18, -6), fgl)))
         fg = np.where((landf > 0.5)[..., None] | near[..., None], fgl, sea * 2.0 + 10)
         fg = fg + np.array(unrgb(c.accent)) * 0.35 * hi[..., None]
         fg = fg * (0.25 + 0.75 * light[..., None])
         outside = cov < 0.02
         return bits, fg, bg, outside, light
+
+    def _lines(self, w, h, R):
+        """Borders, state lines and rivers as three masks of dots."""
+        lv = sum(57.3 / R < t for t in (0.30, 0.10, 0.03))                      # degrees per dot
+        near = 1.0 + 1.45 * math.log2(self.zoom)
+        a, b, kind = self.world.lines.pick(lv, round(near + 1.6))
+        ax, ay, az = self.project(a, w, h)
+        bx, by, bz = self.project(b, w, h)
+        out = [np.zeros((h * 4, w * 2), bool) for _ in range(3)]
+        ok = (az > 0.1) & (bz > 0.1) & (np.maximum(ax, bx) >= 0) & (np.minimum(ax, bx) < w * 2) & (np.maximum(ay, by) >= 0) & (np.minimum(ay, by) < h * 4)
+        ax, ay, bx, by, kind = ax[ok], ay[ok], bx[ok], by[ok], kind[ok]
+        n = np.minimum(np.maximum(np.abs(bx - ax), np.abs(by - ay)).astype(int) + 1, 2000)
+        i = np.repeat(np.arange(len(n)), n)
+        t = (np.arange(len(i)) - np.repeat(np.cumsum(n) - n, n)) / n[i]
+        x, y, k = (ax[i] + (bx - ax)[i] * t).astype(int), (ay[i] + (by - ay)[i] * t).astype(int), kind[i]
+        ok = (x >= 0) & (x < w * 2) & (y >= 0) & (y < h * 4)
+        for j in range(3):
+            m = ok & (k == j)
+            out[j][y[m], x[m]] = True
+        return out
 
     def draw(self, scr, y0, x0, h, w, c, t=0.0, playing=-1, picked=-1, highlight="", stars=True, cross=True, labels=True, dots=True, name=""):
         if h < 2 or w < 4:
@@ -397,12 +433,36 @@ class Globe:
             old = int(scr.ch[y0 + r_, x0 + k])
             scr.put(y0 + r_, x0 + k, chr((old if 0x2800 <= old < 0x2900 else 0x2800) | b), col)
 
+    def _places(self, scr, y0, x0, h, w, c, used):
+        """Names of seas, ranges, peaks and states, a few at a time and quieter than the cities."""
+        name, xyz, kind, near = self.world.names
+        z = 1.6 + math.log2(self.zoom)
+        n = int(np.searchsorted(near, z))
+        sx, sy, sz = self.project(xyz[:n], w, h)
+        left = {"s": 5, "m": 3, "d": 3, "p": 3, "a": 7}
+        sea, ground = mix(c.sea, 0x9FD0FF, 0.62), mix(c.land, c.text, 0.32)
+        for i in np.nonzero((sz > 0.35) & (sx > 2) & (sx < w * 2 - 2) & (sy > 4) & (sy < h * 4 - 4))[0].tolist():
+            k, s = kind[i], name[i]
+            if not left[k] or k == "a" and self.zoom < 3.2:
+                continue
+            s = s if k in "pa" else s.upper() if k == "m" else s
+            ln, r = text_width(s), int(sy[i]) // 4
+            x = int(sx[i]) // 2 - ln // 2
+            if abs(r - h // 2) < 3 and k == "a":  # make way for the crosshair, but keep the name of the state it is on
+                r = h // 2 + (3 if r >= h // 2 else -3)
+            if x < 1 or x + ln >= w or abs(r - h // 2) < 2 or any((r + d, q) in used for d in (-1, 0, 1) for q in range(x - 1, x + ln + 1, 2)):
+                continue
+            used.update((r, q) for q in range(x - 1, x + ln + 2))
+            scr.put(y0 + r, x0 + x, s, sea if k == "s" else mix(c.land, c.text, 0.5) if k == "p" else ground)
+            left[k] -= 1
+
     def _labels(self, scr, y0, x0, h, w, c):
         if self.zoom < 1.7 or w < 40:
             return
         n = int(min(60 * self.zoom ** 1.5, len(self.city_xyz)))
         sx, sy, sz = self.project(self.city_xyz[:n], w, h)
         used, count = set(), 0
+        self._places(scr, y0, x0, h, w, c, used)
         for i in np.nonzero((sz > 0.25) & (sx > 2) & (sx < w * 2 - 8) & (sy > 4) & (sy < h * 4 - 4))[0].tolist():
             name = self.world.cities[i].name
             r, k = int(sy[i]) // 4, int(sx[i]) // 2 + 1

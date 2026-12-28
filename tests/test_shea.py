@@ -25,8 +25,10 @@ def test_every_line_can_be_filled_and_every_clip_exists():
     assert all(w in out for w in ("Jake", "Luna", "Sophie", "Montana", "dandelion", "not alone", "loved"))
 
 
-def test_she_picks_the_language_of_the_station():
+def test_she_picks_the_language_of_the_station(monkeypatch):
     f = dj.DJ.language
+    assert f("spanish", "US") == "" or dj.tongue_ready("es")                             # no voice for it, no attempt
+    monkeypatch.setattr(dj, "tongue_ready", lambda t: t != "de")
     assert f("spanish", "US") == "es" and f("", "BR") == "pt" and f("Fran\u00e7ais", "CA") == "fr" and f("", "FR") == "fr"
     assert f("english,spanish", "ES") == "" and f("", "US") == "" and f("german", "DE") == ""
 

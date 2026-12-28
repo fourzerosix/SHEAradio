@@ -94,6 +94,27 @@ def main():
         a.focus = "stage"
         a.overlay = "help"
         shot("help", 2)
+        a.overlay = ""
+        go("helena, us", "shea", "Globe")
+        a.globe.fly(46.7, -110.2, 11, 0.1)
+        shot("montana", 3)
+        a.cfg["wallpaper"] = a.wall.name = "sunrise"
+        a.chat = [("you", "something sad from brazil"), ("shea", "Oh, good choice. Something for a rainy day from Brazil, coming up."), ("you", "and then take me home")]
+        a.open_ask()
+        a.ptext = "to Montana"
+        shot("ask", 2)
+        a.key("esc")
+        a.open_booth()
+        a.booth.cfg["station_port"] = 0
+        a.booth.play("dandelions")
+        shot("booth", 6)
+        a.go_on_air()
+        a.air = "http://192.168.1.20:8406/"
+        a.cfg["station_everybody"] = True
+        shot("booth", 2)
+        a.go_on_air()
+        a.cfg.pop("station_everybody")
+        a.overlay = a.wall.name = a.cfg["wallpaper"] = ""
         a.overlay = "fx"
         a.eng.fx.fx[11].set_enabled(True)
         a.eng.fx.fx[10].set_enabled(True)

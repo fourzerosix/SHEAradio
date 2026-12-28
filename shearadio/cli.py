@@ -23,6 +23,11 @@ EPILOG = """commands (all work without the full-screen interface):
   songs [--starred]      every song title you have heard, newest first
   hunt WORDS...          ask 400 stations what they are playing right now, list the ones that match
   voice [install|test]   DJ Shea's voice: what is installed, fetch it, or hear it
+  voice install german   teach her a language: german dutch norwegian icelandic ukrainian greek catalan polish russian
+  mind [on|off|ADDRESS|MODEL]
+                         let DJ Shea think with a language model (Ollama, or any OpenAI-style server)
+  ask WORDS...           ask her for something, e.g.  ask something sad from brazil
+  send [setup|test]      send the song you are hearing to your phone or email
   tapes                  list your recordings (play one with: tapes play 1)
   tapes export N [mp3|flac|wav|ogg] [FOLDER]
                          save a copy anybody can open; default mp3, into Downloads
@@ -30,7 +35,7 @@ EPILOG = """commands (all work without the full-screen interface):
   import FILE            add stations from an .m3u, .pls or .xspf file to your favorites
   export FILE            write your favorites as an .m3u playlist
   ctl COMMAND            control a running SHEAradio: pause next prev random mute live record keep off
-                         vol +5 | vol 40 | play WORDS | preset 3 | star | status
+                         vol +5 | vol 40 | play WORDS | preset 3 | star | send | ask WORDS | talk | onair | status
 
 search words: plain words match name, tags, country, city and language. Fields:
   country:japan  genre:"hip hop"  tag:bebop  lang:french  city:berlin  near:denver  continent:africa
@@ -45,7 +50,7 @@ def parser():
     p.add_argument("command", nargs="*", metavar="COMMAND", help="see below; leave it out to open the radio")
     p.add_argument("--version", action="version", version=f"SHEAradio {__version__}")
     p.add_argument("--stage", help="open on this stage: globe, 'car dash', cathedral, boombox, shortwave, satellite, 'city walk', campfire, spectrum, vinyl...")
-    p.add_argument("--wallpaper", choices=("ocean", "ocean-bw", "none"), help="a photo behind everything: Shea and Momma on the ocean")
+    p.add_argument("--wallpaper", choices=("ocean", "ocean-bw", "sunrise", "none"), help="a picture behind everything: Shea and Momma on the ocean, or Shea at sunrise")
     p.add_argument("--theme", help="color theme (shearadio --list-themes)")
     p.add_argument("--list-themes", action="store_true")
     p.add_argument("--color", choices=("auto", "truecolor", "256"), help="force the color depth (default: auto)")
@@ -128,6 +133,9 @@ def headless(args, station, backups) -> int:
     if station.url.startswith("wx:"):
         from .dj import DJ
         e.speak = DJ(lambda x: None).render
+    if station.url == "booth:":
+        from .booth import Booth
+        e.booth = Booth(cfg)
     e.on_title = lambda t: print(f"  {datetime.now():%H:%M}  {t}", flush=True) if t else None
     e.start()
     rest = [s for s in backups if s is not station]
@@ -185,8 +193,91 @@ def tape_shelf(words, args, p) -> int:
     return 0
 
 
+def mind(words) -> int:
+    from .mind import Mind
+    cfg = config.load()
+    if words:
+        w = words[0]
+        if w == "off":
+            cfg["mind"] = False
+        elif re.match(r"https?://", w):
+            cfg.update(mind=True, mind_url=w)
+            cfg.pop("mind_model", None)
+        else:
+            cfg["mind"] = True
+            if w != "on":
+                cfg["mind_model"] = w
+    m = Mind(cfg)
+    if not cfg.get("mind"):
+        config.save(cfg)
+        print("DJ Shea uses her own lines. To give her a language model: shearadio mind on")
+        return 0
+    try:
+        have = m.models()
+        if cfg.get("mind_model") not in have:
+            if cfg.get("mind_model"):
+                print(f"no model called {cfg['mind_model']} there. It has: {', '.join(have)}", file=sys.stderr)
+                return 1
+            m.model()
+        print(f"thinking with {m.model()} at {m.url}")
+        print("  " + (m.line("Say hello to your listener.", {}, cfg.get("dj_persona", "")) or f"(no answer: {m.why})"))
+        print("others there: " + ", ".join(q for q in have if q != m.model())) if len(have) > 1 else None
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"no language model at {m.url}: {e}\nThe easy way: install Ollama (ollama.com), then: ollama pull llama3.2", file=sys.stderr)
+        return 1
+    config.save(cfg)
+    return 0
+
+
+def send_song(words) -> int:
+    from . import control, send
+    cfg = config.load()
+    if words[:1] == ["setup"]:
+        ready = send.setup(cfg)
+        config.save(cfg)
+        print("Ready. Try: shearadio send test" if ready else "Nothing set up. The code to scan (@ in the radio) works without any of this.")
+        return 0
+    if words[:1] == ["test"]:
+        n = send.Note("The Sled Dogs - Dandelions for Lunch", "Shea FM", "Helena, Montana")
+    else:
+        try:
+            st = control.send("status")
+        except (OSError, ValueError, AttributeError):
+            print("SHEAradio is not running", file=sys.stderr)
+            return 1
+        if not st.get("station"):
+            print("nothing is playing", file=sys.stderr)
+            return 1
+        n = send.Note(st.get("title", ""), st["station"], st.get("place", ""), st.get("url", ""))
+    done = 0
+    for name, ready, go in (("phone", cfg.get("send_phone"), lambda: send.push(cfg["send_phone"], n)), ("email", cfg.get("smtp_host") and cfg.get("send_email"), lambda: send.mail(cfg, n))):
+        if ready:
+            try:
+                go()
+                done += 1
+                print(f"{n.title}: sent to your {name}")
+            except Exception as e:  # noqa: BLE001 - whatever the server said, say it
+                print(f"{name}: {e}", file=sys.stderr)
+    if not done:
+        print("nowhere to send it yet: shearadio send setup", file=sys.stderr) if not (cfg.get("send_phone") or cfg.get("smtp_host")) else None
+        return 1
+    return 0
+
+
 def voice(words, args) -> int:
     from . import dj
+    if words[:1] == ["install"] and len(words) > 1:
+        k = dj.speaks(words[1])
+        if not k:
+            print(f"she can learn: {', '.join(v[0].lower() for v in dj.MORE.values())}", file=sys.stderr)
+            return 1
+        try:
+            dj.install(k, lambda f, a, b: print(f"\r  {f} {a / 1e6:.0f} of {b / 1e6:.0f} MB", end="", flush=True))
+        except OSError as e:
+            print(f"\n{e}", file=sys.stderr)
+            return 1
+        print(f"\nDJ Shea speaks {dj.SPOKEN[k]} now" + ("" if dj.tongue_ready(k) else ', once you have: pip install "shearadio[languages]"'))
+        return 0
     if words[:1] == ["install"]:
         want = next((n for n, have, ok in dj.engines() if n in dj.FILES and have and not ok), None)
         if want is None:
@@ -219,6 +310,7 @@ def voice(words, args) -> int:
         time.sleep(0.3)
         s.close()
         return 0
+    print("languages:", ", ".join(n for k, n in dj.SPOKEN.items() if dj.tongue_ready(k)) or "English")
     for n, have, ok in dj.engines():
         print(f"{n:<8} {'ready' if have and ok else 'installed, needs: shearadio voice install' if have else 'not installed'}")
     return 0
@@ -259,12 +351,16 @@ def main(argv=None) -> int:
         if words[0] == "status":
             print(json.dumps(st, ensure_ascii=False) if args.json else f"{st.get('status')}: {st.get('station')}  {st.get('title')}".strip())
         return 0
-    known = ("voice", "tapes", "weather", "hunt", "play", "search", "random", "update", "countries", "genres", "favorites", "songs", "import", "export")
+    known = ("voice", "tapes", "weather", "hunt", "play", "search", "random", "update", "countries", "genres", "favorites", "songs", "import", "export", "mind", "send", "ask")
     if cmd and cmd not in known:
         p.error(f"unknown command '{cmd}' (try: {', '.join(known)}, ctl)")
 
     if cmd == "voice":
         return voice(words, args)
+    if cmd == "mind":
+        return mind(words)
+    if cmd == "send":
+        return send_song(words)
     if cmd == "tapes":
         return tape_shelf(words, args, p)
     from .audio import NO_FFMPEG, find_ffmpeg
@@ -356,6 +452,16 @@ def main(argv=None) -> int:
             pass
         print(f"{len(hits)} of {len(pool)} stations", file=sys.stderr)
         return 0 if hits else 1
+    if cmd == "ask":
+        from .mind import Mind
+        if not words:
+            p.error("ask her what? e.g. shearadio ask something sad from brazil")
+        need_book()
+        say, q = Mind(config.load()).ask(" ".join(words), {}, "", world)
+        print(say)
+        if not q:
+            return 0
+        cmd = "random"
     if cmd in ("search", "favorites", "play", "random"):
         need_book()
         hits = [cat.by_id[u] for u in cat.favs] if cmd == "favorites" else cat.search(q)

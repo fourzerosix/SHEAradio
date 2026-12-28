@@ -143,6 +143,8 @@ class Tuner:
             return self._shortwave()
         if self.url.startswith("wx:"):
             return self._weather()
+        if self.url.startswith("booth:"):
+            return self._ours()
         if self.url.startswith("file:"):
             return self._file()
         exe = find_ffmpeg()
@@ -236,6 +238,22 @@ class Tuner:
         if not self.decoded and not self.stop.is_set():
             raise StreamError("cannot play that file")
 
+    def _ours(self):
+        """Our own station, straight from the booth."""
+        b = self.eng.booth
+        if b is None:
+            raise StreamError("nobody is in the booth: press o in the radio")
+        self.info = {"address": "the booth (press o)", "server": "SHEAradio", "type": "live", "icy": {}}
+        if b.title:
+            self._title(b.title)
+        b.on_title, b.out = self._title, self._pcm
+        try:
+            while not self.stop.wait(0.2):
+                pass
+        finally:
+            if b.out == self._pcm:                                     # unless somebody tuned in again already
+                b.out = b.on_title = None
+
     def _weather(self):
         """DJ Shea reads the forecast for one city, over soft chords, again and again."""
         from .dj import oclock
@@ -308,6 +326,7 @@ class Engine(threading.Thread):
         self.underruns = 0
         self.load = 0.0
         self.on_title = self.on_fail = self.on_play = None
+        self.booth = None                                     # our own station, once somebody opens it
         self.speak = lambda text: None                        # set by whoever has a DJ: text to 48 kHz mono, or None
         self.hist = np.zeros((HIST, 2), np.float32)           # what went to the sound card lately, for the meters
         self.out_n, self._clock, self._clock_t = 0, None, 0.0

@@ -107,7 +107,7 @@ def make_station(world: World, uuid, name, url, homepage="", tags="", cc="", sta
     """Clean up one directory entry and find its place on the map. None if it is unusable."""
     url = (url or "").strip()
     name = clean(name, 120).strip(" -_|*#~.\"'") or clean(urllib.parse.urlsplit(url).hostname or "", 80)
-    if not name or not (ok_url(url) or url.startswith(("demo:", "kiwi:", "orca:", "spot:", "wx:"))):
+    if not name or not (ok_url(url) or url.startswith(("booth:", "demo:", "kiwi:", "orca:", "spot:", "wx:"))):
         return None
     cc = clean(cc, 2).upper()
     state, tags, lang = clean(state, 60), ",".join(t.strip() for t in clean(tags, 300).lower().split(",") if t.strip()), clean(lang, 80).lower()

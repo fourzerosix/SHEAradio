@@ -1,6 +1,6 @@
 """Remote control for a running SHEAradio: media keys, tmux status lines, shell scripts.
 
-  shearadio ctl pause | next | prev | random | mute | live | record | off | vol +5 | play jazz country:jp | status
+  shearadio ctl pause | next | prev | random | mute | live | record | off | vol +5 | play jazz country:jp | send | ask something sad | talk | onair | status
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import threading
 
 from .config import socket_path
 
-COMMANDS = ("pause", "next", "prev", "random", "mute", "live", "record", "keep", "off", "vol", "play", "preset", "star", "status")
+COMMANDS = ("pause", "next", "prev", "random", "mute", "live", "record", "keep", "off", "vol", "play", "preset", "star", "send", "ask", "talk", "onair", "status")
 
 
 class Server(threading.Thread):

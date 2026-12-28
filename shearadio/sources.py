@@ -188,9 +188,14 @@ def curiosities(make, world):
     return [s for s in out if s]
 
 
+def shea_fm(make, world):
+    """Our own station. It lives where the snow is."""
+    return make(world, "sheafm", "Shea FM", "booth:", "", "our own station,original music,dj shea,montana", "US", "Montana", "english", "LIVE", lat=46.60, lon=-112.04, src="shea")
+
+
 def forecasts(make, world):
     """Shea's world weather: a spoken forecast for the biggest city of every country, and every other very big city."""
-    out, seen = [], set()
+    out, seen = [shea_fm(make, world)], set()
     for c in world.cities[:9000]:
         if c.cc in seen and c.pop < 2_500_000 or (c.cc, c.name) in seen:
             continue

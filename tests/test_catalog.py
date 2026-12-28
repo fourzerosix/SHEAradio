@@ -131,3 +131,24 @@ def test_hydrophones(world):
     d = {"data": [{"attributes": {"name": "Lab", "node_name": "rpi_lab", "bucket": "b-net", "location_point": {"type": "Point", "coordinates": [-123.1, 48.5]}}}]}
     s = sources.hydrophones(make_station, world, json.dumps(d).encode())
     assert s[0].url == "orca:b-net/rpi_lab" and s[0].lat == 48.5
+
+
+def test_states_win_over_small_towns_of_the_same_name():
+    from shearadio.geo import CITY, REGION, World
+    w = World()
+    for state, name, region, how in (("", "KUFM 89.1 Montana Public Radio", "Montana", REGION), ("Wyoming", "Jazz Wyoming", "Wyoming", REGION), ("", "Radio Free Kansas", "Kansas", REGION),
+                                     ("New York", "WNYC", "New York", CITY), ("", "Denver Jazz", "Colorado", CITY)):
+        _, _, c, h = w.locate("US", state, name, name)
+        assert (c.region, h) == (region, how), name
+
+
+def test_fine_map():
+    import math
+    import numpy as np
+    from shearadio.geo import World
+    w = World()
+    at = lambda la, lo: bool(w.land(np.array([math.radians(la)]), np.array([math.radians(lo)]))[0])  # noqa: E731
+    assert at(46.6, -112.0) and at(41.6, -87.7) and not at(43.5, -87.0) and not at(47.7, -87.5) and not at(37.7, -122.3) and not at(0, -30)      # Helena, Chicago, two Great Lakes, San Francisco Bay
+    a, b, k = w.lines.pick(3, 9)
+    assert set(np.unique(k)) == {0, 1, 2} and np.allclose(np.linalg.norm(a, axis=1), 1, atol=1e-3) and (np.sum(a * b, axis=1) > 0.99).all()
+    assert "Montana" in w.names[0] and "Rocky Mountains" in w.names[0]

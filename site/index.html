@@ -14,7 +14,7 @@
 <body>
 <nav class="top">
   <a class="brand" href="index.html"><img src="assets/images/shearadio-icon.png" alt="" width="34" height="34">SHEAradio</a>
-  <a href="#stages">Stages</a><a href="#install">Install</a><a href="#shea">Shea</a><a href="docs.html">Docs</a>
+  <a href="#prints">Prints</a><a href="#stages">Stages</a><a href="#install">Install</a><a href="#shea">Shea</a><a href="docs.html">Docs</a>
   <a href="https://github.com/fourzerosix/SHEAradio">GitHub</a>
 </nav>
 
@@ -24,18 +24,44 @@
 </header>
 
 <section class="set" aria-label="Web radio">
-  <canvas id="globe" tabindex="0" role="img" aria-label="A globe of radio stations. Drag to spin it, or use the arrow keys."></canvas>
+  <div class="ball">
+    <canvas id="globe" tabindex="0" role="img" aria-label="A globe of radio stations. Drag to spin it, or use the arrow keys. Plus and minus zoom."></canvas>
+    <div class="lens"><button type="button" id="closer" aria-label="Closer">+</button><button type="button" id="farther" aria-label="Farther away">&minus;</button></div>
+  </div>
   <div class="panel">
-    <p class="state" id="state">Switched off</p>
+    <p class="state" id="state" role="status">Switched off</p>
     <h2 id="name">Turn it on, then spin the globe</h2>
     <p id="place">Let go anywhere. It tunes in whatever is closest.</p>
     <div class="keys">
-      <button id="power" class="primary">Switch on</button>
-      <button id="dice">Take me anywhere</button>
-      <button id="next">Next station nearby</button>
+      <button type="button" id="power" class="primary">Switch on</button>
+      <button type="button" id="dice">Take me anywhere</button>
+      <button type="button" id="next">Next one nearby</button>
+      <button type="button" id="sheafm" class="ours">Shea FM</button>
+      <button type="button" id="talk" class="ours" hidden>Say something, Shea</button>
+      <button type="button" id="send" hidden>Send to my phone or email</button>
     </div>
     <label class="vol">Volume <input id="vol" type="range" min="0" max="100" value="70"></label>
+  </div>
+  <div class="browse">
+    <div class="genres" id="genres" role="group" aria-label="Genre"></div>
+    <label class="find"><span>Find</span><input id="find" type="search" autocomplete="off" placeholder="a station, a city, a country"></label>
+    <p class="note" id="listing"></p>
+    <ul class="list" id="list"></ul>
     <p class="note" id="count"></p>
+  </div>
+  <dialog id="sendto" aria-label="Send this station"><h3>Send <span id="sendwhat"></span></h3>
+    <p class="keys"><a class="btn" id="sendmail" href="mailto:">Email it</a><a class="btn" id="sendsms" href="sms:">Text it</a><button type="button" id="sendcopy">Copy the link</button></p>
+    <form method="dialog"><button>Close</button></form></dialog>
+</section>
+
+<section id="prints">
+  <h2>Shea, in print</h2>
+  <p>Four posters made from her photos. One is drawn entirely in radio waves, one entirely in station lights. Click for the full size: they print well at 12 by 16 inches.</p>
+  <div class="prints-wall">
+    <a href="assets/art/on-the-air.jpg"><img loading="lazy" width="900" height="1200" src="assets/art/on-the-air.webp" alt="Poster: Shea in profile, looking toward a sun that sends out radio waves over the mountains"></a>
+    <a href="assets/art/carrier-wave.jpg"><img loading="lazy" width="900" height="1200" src="assets/art/carrier-wave.webp" alt="Poster: Shea's face drawn with rows of radio waves, her eyes in blue"></a>
+    <a href="assets/art/every-light.jpg"><img loading="lazy" width="900" height="1200" src="assets/art/every-light.webp" alt="Poster: Shea's face made of thousands of amber lights, with the words Every light is a station"></a>
+    <a href="assets/art/the-long-way-home.jpg"><img loading="lazy" width="900" height="1200" src="assets/art/the-long-way-home.webp" alt="Poster: Shea and Momma walking on the ocean shore, titled The long way home"></a>
   </div>
 </section>
 
@@ -51,11 +77,12 @@
   <div>
     <h2>More than music</h2>
     <p>Ham radio, pilots and time signals through real shortwave receivers that you tune yourself. Stations run by AI agents. A weather satellite turned into music. A beehive, a pond, and hydrophones where the killer whales are. Spoken weather for 280 cities.</p>
-    <p>Pause it, rewind it, record it song by song. Export it as MP3. Run it through a pedalboard. Ask four hundred stations at once who is playing the song you want.</p>
+    <p>Pause it, rewind it, record it song by song. Export it as MP3. Run it through a pedalboard. Ask four hundred stations at once who is playing the song you want, then send it to your phone.</p>
+    <p>Or run a station of your own: a talk button, a stack of jams, and an address to give to the family.</p>
   </div>
   <div>
     <h2>And a host</h2>
-    <p>DJ Shea sits close to the microphone and takes her time. She announces stations and songs, tells you the weather, speaks six languages, and knows Morse code. She works offline, on your machine.</p>
+    <p>DJ Shea sits close to the microphone and takes her time. She announces stations and songs, tells you the weather, speaks fifteen languages, and knows Morse code. She works offline, on your machine. Ask her for something sad from Brazil and she will find it.</p>
     <audio controls preload="none" src="assets/dj/hello1.mp3"></audio>
     <audio controls preload="none" src="assets/dj/love2.mp3"></audio>
     <audio controls preload="none" src="assets/dj/montana2.mp3"></audio>
@@ -99,6 +126,8 @@ shearadio</code></pre>
 
 <footer>Version @VERSION@. GPL-3.0. Station data from <a href="https://www.radio-browser.info">Radio Browser</a> and <a href="https://iprd-org.github.io/iprd/">IPRD</a>. Everything you hear belongs to the broadcasters.</footer>
 <script src="world.js"></script>
+<script src="map.js"></script>
+<script src="fm.js"></script>
 <script src="radio.js"></script>
 <script src="cards.js"></script>
 <script src="rolodex.js"></script>
