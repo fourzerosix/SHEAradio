@@ -10,7 +10,7 @@ from shearadio.wall import LIGHT, WALLS, Wall
 
 
 def hang(w, scr, c, mode, how="", keep=()):
-    end = time.time() + 20
+    end = time.time() + 60
     while time.time() < end:
         got = w.hang(scr, c, mode, how, keep)
         if w.got:

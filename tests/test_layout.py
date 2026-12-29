@@ -103,7 +103,7 @@ def test_painter_process_draws_and_survives_a_change_of_brushes(app):
     app.overlay, app.menu, app.full = "", [], False
     app.use_painter, app.painter = True, Painter(4)
     app.set_stage(app.stages.index("Campfire"))
-    end = time.time() + 20
+    end = time.time() + 60
     while time.time() < end and app.painter.frames < 4:
         app.tick()
         app.draw()
@@ -112,7 +112,7 @@ def test_painter_process_draws_and_survives_a_change_of_brushes(app):
     assert old.frames >= 4 and old.done["err"] == "" and len(set(app.scr.ch[5:20, 5:60].ravel().tolist())) > 5
     app._paint(6)
     assert app.painter is old                                                 # still working while the new one unpacks
-    while time.time() < end + 20 and app.painter is old:
+    while time.time() < end + 60 and app.painter is old:
         app.tick()
         app.draw()
         time.sleep(0.02)
@@ -175,7 +175,7 @@ def test_failed_station_moves_on(app):
     url, bad.url = bad.url, "file:///etc/passwd"
     app.play(bad, app.cat.stations[:20], [good])
     import time
-    end = time.time() + 8
+    end = time.time() + 60
     while time.time() < end and app.cur is bad:
         app.tick()
         time.sleep(0.05)
@@ -200,8 +200,8 @@ def test_hunt_shows_what_it_found_however_quick_it_was(app, monkeypatch, secs):
     app.hunt("song 0", picks)
     app.set_tab(FIND)
     app.rows = []                                              # what the list showed before anybody answered
-    end = time.time() + secs + 1.5
-    while time.time() < end:
+    end = time.time() + 60
+    while time.time() < end and not (app.hunting == "" and app.found == 30 and len(app.rows) == 30):
         app.tick()
         app.draw()
         time.sleep(0.01)

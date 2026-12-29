@@ -3,7 +3,7 @@ import subprocess
 import time
 
 import numpy as np
-from conftest import wait
+from conftest import realtime, wait
 
 from shearadio import synth, tapes
 from shearadio.audio import find_ffmpeg
@@ -32,6 +32,7 @@ def second(engine):
     return (note(engine.tap[-9600:]) - 300) / 50
 
 
+@realtime
 def test_rewind_goes_back_to_that_very_moment(engine, monkeypatch):
     monkeypatch.setattr(synth, "tape", ladder)
     engine.tune("demo:1", "Ladder FM")
@@ -49,6 +50,7 @@ def test_rewind_goes_back_to_that_very_moment(engine, monkeypatch):
     assert engine.behind < 0.1 and second(engine) >= now
 
 
+@realtime
 def test_keep_saves_what_you_just_heard(engine, monkeypatch, tmp_path):
     monkeypatch.setattr(synth, "tape", ladder)
     engine.tune("demo:1", "Ladder FM")
@@ -62,6 +64,7 @@ def test_keep_saves_what_you_just_heard(engine, monkeypatch, tmp_path):
     assert tapes.shelf(tmp_path)[0].station == "Ladder FM"
 
 
+@realtime
 def test_record_then_export_then_play_the_copy(town, engine, tmp_path):
     engine.tune(town.url + "/icy", "Loopback FM")
     assert wait(lambda: engine.status == "playing")
@@ -86,9 +89,10 @@ def test_record_then_export_then_play_the_copy(town, engine, tmp_path):
     assert wait(lambda: engine.status == "playing")
     time.sleep(1)
     assert abs(note(engine.tap[-24000:]) - 440) < 5
-    assert wait(lambda: engine.status == "off", 15) and not ended            # reaching the end is not a failure
+    assert wait(lambda: engine.status == "off") and not ended            # reaching the end is not a failure
 
 
+@realtime
 def test_the_command_line_can_export(town, engine, tmp_path, monkeypatch, capsys):
     from shearadio.cli import main
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "c"))

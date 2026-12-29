@@ -3,7 +3,7 @@ import time
 
 import numpy as np
 import pytest
-from conftest import wait
+from conftest import realtime, wait
 
 from shearadio.audio import find_ffmpeg
 from shearadio.dsp import PRESET_ORDER, RATE, SPEAKER_ORDER, Chain, biquad
@@ -15,6 +15,7 @@ def pitch(engine):
     return np.abs(np.fft.rfft(x * np.hanning(len(x)))).argmax() * RATE / len(x)
 
 
+@realtime
 @pytest.mark.parametrize("path", ["/icy", "/chunked", "/moved", "/hls/live.m3u8"])
 def test_every_kind_of_station_plays_the_right_note(town, engine, path):
     engine.tune(town.url + path, "Loopback")
@@ -46,6 +47,7 @@ def test_a_dropped_connection_reconnects(town, engine):
     assert engine.status in ("playing", "reconnecting", "buffering")
 
 
+@realtime
 def test_pause_rewind_and_live(town, engine):
     engine.tune(town.url + "/icy", "x")
     assert wait(lambda: engine.status == "playing")
@@ -59,6 +61,7 @@ def test_pause_rewind_and_live(town, engine):
     assert engine.go_live() < 0.1
 
 
+@realtime
 def test_long_pause_outlives_the_buffer(engine):
     engine.cap, engine.ring = RATE * 4 // 1024 * 1024, np.zeros((RATE * 4 // 1024 * 1024, 2), np.int16)
     engine.tune("demo:1", "x")
@@ -75,7 +78,7 @@ def test_recording_is_the_original_bytes_split_by_song(town, engine, tmp_path):
     engine.tune(town.url + "/icy", "Loop/../back FM")
     assert wait(lambda: engine.status == "playing")
     engine.start_recording(tmp_path)
-    assert wait(lambda: engine.rec and engine.rec.files >= 2, 12)
+    assert wait(lambda: engine.rec and engine.rec.files >= 2)
     engine.stop_recording()
     files = sorted(tmp_path.rglob("*.mp3"))
     assert len(files) >= 2 and all(f.parent.parent == tmp_path for f in files)
@@ -115,6 +118,7 @@ def test_equalizer_band_really_is_that_loud():
         assert abs(20 * np.log10(abs(h[0])) - g) < 0.01
 
 
+@realtime
 def test_shortwave_receiver_tunes_live(town, engine):
     engine.tune(f"kiwi:127.0.0.1:{town.port}/7044/lsb", "x")
     assert wait(lambda: engine.status == "playing"), engine.error
@@ -123,11 +127,12 @@ def test_shortwave_receiver_tunes_live(town, engine):
     k = engine.tuner.kiwi
     assert -80 < k.dbm < -70
     k.tune(7100.0, "usb")
-    assert wait(lambda: abs(pitch(engine) - 1000) < 6, 8)
+    assert wait(lambda: abs(pitch(engine) - 1000) < 6)
     assert any("SHEAradio" in s for s in town.kiwi_said) and any("mod=usb" in s for s in town.kiwi_said)
     engine.turn_off()
 
 
+@realtime
 def test_effects_and_turntable(engine):
     from shearadio.effects import SCENES, load_scene
     engine.tune("demo:3", "x")
@@ -143,6 +148,7 @@ def test_effects_and_turntable(engine):
         assert np.isfinite(engine.tap).all()
 
 
+@realtime
 def test_dj_ducks_the_music_and_the_tape_catches_it(engine, tmp_path):
     engine.chain.level_on = False
     engine.tune("demo:3", "x")

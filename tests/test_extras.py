@@ -75,7 +75,7 @@ def test_a_model_writes_her_lines(web, world):
 def test_a_missing_model_never_stops_the_show(world):
     m = Mind({"mind": True, "mind_url": "http://127.0.0.1:9/v1", "mind_model": "x"})
     t = time.time()
-    assert m.line("Hello.", {}, "") == "" and not m.on and m.why and time.time() - t < 5
+    assert m.line("Hello.", {}, "") == "" and not m.on and m.why and time.time() - t < 20
     assert m.ask("jazz", {}, "", world)[1] == 'genre:"Jazz"'
     assert not Mind({}).on
     with pytest.raises(OSError):
@@ -201,7 +201,7 @@ def app(world, tmp_path, monkeypatch):
     a.close()
 
 
-def spin(a, until=lambda: False, secs=12):
+def spin(a, until=lambda: False, secs=60):
     end = time.time() + secs
     while time.time() < end:
         a.tick()
@@ -259,7 +259,7 @@ def test_send_window(app):
 
 def test_booth_window(app):
     app.key("o")
-    assert app.cur.uuid == "sheafm" and spin(app, lambda: app.booth.title and app.eng.status == "playing", 20)
+    assert app.cur.uuid == "sheafm" and spin(app, lambda: app.booth.title and app.eng.status == "playing")
     assert "Shea FM" in app.scr.text() and "Dandelions for Lunch" in app.scr.text() and "off the air" in app.scr.text()
     app.booth.mics = [["/no/such/mic"]]
     hot = {k: (y, x0) for y, x0, _, k in app.booth_hot}

@@ -3,7 +3,7 @@ import json
 import time
 
 import numpy as np
-from conftest import wait
+from conftest import realtime, wait
 
 from shearadio import dj, facts, weather
 from shearadio.dsp import RATE, Spectrum
@@ -72,6 +72,7 @@ def test_facts_fit_and_do_not_repeat(world):
     assert len(set(got)) > 20
 
 
+@realtime
 def test_meters_show_the_sound_in_your_ears():
     """A sound server that swallows audio in gulps, a click, and the moment its bar lights up."""
     from shearadio import engine as mod

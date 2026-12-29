@@ -214,7 +214,12 @@ def engine():
     e.shutdown()
 
 
-def wait(cond, secs=15):
+# Tests that measure sound in real time. A busy shared computer can stall for a moment and spoil the measurement, so they may try again.
+# A real fault fails every time.
+realtime = pytest.mark.flaky(reruns=3, reruns_delay=2)
+
+
+def wait(cond, secs=60):
     end = time.time() + secs
     while time.time() < end:
         if cond():

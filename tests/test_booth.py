@@ -10,14 +10,14 @@ import pytest
 
 from shearadio import jams
 from shearadio.audio import find_ffmpeg
-from shearadio.booth import Booth, crate
+from shearadio.booth import FRAME, Booth, crate
 from shearadio.dsp import RATE
 from shearadio.stream import open_stream
 
 HUM = [sys.executable, "-c", "import sys,math,struct,time\nn=0\nwhile 1:\n sys.stdout.buffer.write(b''.join(struct.pack('<h',int(16000*math.sin((n+i)*.13))) for i in range(1024)));sys.stdout.flush();n+=1024;time.sleep(.02)"]
 
 
-def until(f, secs=15):
+def until(f, secs=60):
     end = time.time() + secs
     while time.time() < end:
         if f():
@@ -51,7 +51,7 @@ def test_music_talk_and_shea_reach_the_radio(booth):
     booth.play("mama-bear")
     assert until(lambda: "Mama Bear" in booth.title)
     booth.talk(True)
-    assert until(lambda: booth.mic_level > 0.2) and booth.duck > 0.2
+    assert until(lambda: booth.mic_level > 0.2 and booth.duck > 0.2)
     booth.talk(False)
     assert booth.mic is None
     booth.say(np.full(RATE // 2, 0.3, np.float32))
@@ -67,19 +67,23 @@ def test_other_people_can_tune_in(booth):
     assert booth.server.server_address[0] == "127.0.0.1"                               # nobody else, unless asked
     booth.play("dandelions")
     assert until(lambda: "Dandelions" in booth.title)
-    page = urllib.request.urlopen(url, timeout=5).read().decode()
-    assert "Shea FM" in page and json.load(urllib.request.urlopen(url + "now.json", timeout=5))["title"] == booth.title
+    page = urllib.request.urlopen(url, timeout=30).read().decode()
+    assert "Shea FM" in page and json.load(urllib.request.urlopen(url + "now.json", timeout=30))["title"] == booth.title
+    assert until(lambda: booth.burst)
+    first = booth.burst[0]
+    assert until(lambda: booth.burst[0] is not first)                                   # come in late, when the first bytes are gone
     titles = []
     kind, r = open_stream(url + "listen.mp3", titles.append)
     data = b""
     while len(data) < 60000:
         data += r.read()
-    assert kind == "http" and data[:1] == b"\xff" and booth.listeners == 1 and titles == [booth.title]
+    assert kind == "http" and booth.listeners == 1 and titles == [booth.title]
+    assert all(data[i:i + 2] == b"\xff\xfb" for i in range(0, 50000, FRAME))              # whole frames from the very first byte
     r.close()
     for bad in ("etc/passwd", "../../etc/passwd", "listen.mp3/../x"):
         with pytest.raises(urllib.error.HTTPError):
-            urllib.request.urlopen(url + bad, timeout=5)
-    assert until(lambda: booth.listeners == 0, 25)
+            urllib.request.urlopen(url + bad, timeout=30)
+    assert until(lambda: booth.listeners == 0)
     booth.off_air()
     assert not booth.live
     with pytest.raises(OSError):
@@ -106,6 +110,31 @@ def test_icecast(booth):
     assert until(lambda: "mp3" in got)
     assert got["head"].startswith("PUT /shea.mp3 ") and "Basic c291cmNlOmhAY2s=" in got["head"] and got["mp3"][:1] == b"\xff"
     s.close()
+
+
+def test_the_last_choice_wins(booth, monkeypatch):
+    """A slow record must not push out the one you picked after it, or start after you asked for silence."""
+    real, gate = jams.render, threading.Event()
+
+    def slow(key):
+        if key == "mama-bear":
+            gate.wait(60)
+        return real(key)
+    monkeypatch.setattr(jams, "render", slow)
+    booth.cfg["station_shea"] = False
+    booth.play("mama-bear")
+    booth.play("dandelions")
+    booth.out = lambda x: None
+    assert until(lambda: "Dandelions" in booth.title)
+    gate.set()
+    time.sleep(1)
+    assert "Dandelions" in booth.title and not booth.busy
+    gate.clear()
+    booth.play("mama-bear")
+    booth.stop_music()
+    gate.set()
+    time.sleep(1)
+    assert booth.title == "" and booth.stopped
 
 
 def test_crate_and_missing_microphone(tmp_path):

@@ -32,6 +32,7 @@ from .stream import UA
 from .term import clean
 
 BLOCK, PORT, GUESTS = 1024, 8406, 32
+FRAME = 128000 // 8 * 1152 // RATE                                    # one MP3 frame at 128 kbit/s: 384 bytes at 48 kHz, always
 KINDS = (".mp3", ".flac", ".ogg", ".opus", ".m4a", ".aac", ".wav")
 HOUSE = "The Sled Dogs"
 
@@ -147,13 +148,20 @@ class Booth(threading.Thread):
         self.guests, self.burst, self.lock = [], deque(maxlen=48), threading.Lock()
         self.cast_state = ""
         self.fresh, self.on_title = None, None
+        self.turn, self.busy = 0, False                              # which request is the latest, and whether it is still loading
         self.quit = threading.Event()
         self.start()
 
     # ---- what is playing
-    def play(self, key=""):
-        """Put this on next, now. Without a key: whatever comes up."""
-        self.stopped = False
+    def play(self, key="", auto=False):
+        """Put this on next, now. Without a key: whatever comes up. auto: only if nobody has asked for anything."""
+        with self.lock:
+            if auto and (self.busy or self.stopped):
+                return
+            self.turn += 1
+            turn, self.busy, self.stopped = self.turn, True, False
+        if auto and self.queue:
+            key = self.queue.popleft()
         items = dict(crate(self.cfg))
         if key not in items:
             pool = [k for k in items if k != self.last] or list(items)
@@ -161,18 +169,28 @@ class Booth(threading.Thread):
 
         def load():                                                  # a house tune takes a moment the first time
             try:
-                self.fresh = key, items[key], Deck(key)
+                deck = Deck(key)
+                with self.lock:
+                    late = turn != self.turn                         # you picked something else, or silence, in the meantime
+                    if not late:
+                        self.fresh, self.busy = (key, items[key], deck), False
+                if late:
+                    return deck.close()
                 if self.cfg.get("station_shea", True) and random.random() < 0.7:          # our host, over the first bars
                     x = clip()
                     if x is not None and not self.stopped:
                         self.say(x)
             except Exception as e:  # noqa: BLE001
                 self.note(f"cannot play that: {clean(e, 80)}")
+                with self.lock:
+                    self.busy = self.busy and turn != self.turn
         threading.Thread(target=load, name="deck", daemon=True).start()
 
     def stop_music(self):
-        self.stopped, d, self.deck = True, self.deck, None
-        self.title = ""
+        with self.lock:
+            self.turn += 1
+            self.stopped, self.busy, self.fresh = True, False, None
+        d, self.deck, self.title = self.deck, None, ""
         if d:
             d.close()
 
@@ -205,8 +223,10 @@ class Booth(threading.Thread):
                 self.quit.wait(0.05)
                 nxt = time.monotonic()
                 continue
-            if self.fresh:
-                (key, title, deck), self.fresh = self.fresh, None
+            with self.lock:
+                fresh, self.fresh = self.fresh, None
+            if fresh:
+                key, title, deck = fresh
                 old, self.deck = self.deck, deck
                 self.key = self.last = key
                 self.title = title
@@ -222,7 +242,7 @@ class Booth(threading.Thread):
                 x = np.zeros((BLOCK, 2), np.float32)
                 if not self.stopped and time.monotonic() - loading > 8:
                     loading = time.monotonic()
-                    self.play(self.queue.popleft() if self.queue else "")
+                    self.play(auto=True)
             elif self.deck:
                 loading = 0.0
             v = self.voice.popleft() if self.voice else None
@@ -313,7 +333,7 @@ class Booth(threading.Thread):
     def _pump(self, enc):
         """MP3 from the encoder to everybody listening. Someone too slow misses a bit instead of holding up the rest."""
         while True:
-            d = enc.stdout.read(1044)
+            d = enc.stdout.read(FRAME * 3)                           # whole frames, so whoever tunes in late still starts at the start of one
             if not d:
                 return
             with self.lock:
