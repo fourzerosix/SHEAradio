@@ -40,13 +40,18 @@ class Tui:
     def text(self):
         return "\n".join(self.screen.display)
 
-    def wait_for(self, s, secs=20):
+    def until(self, true, secs=40):
+        """Keep reading the screen until something is true. Slow machines draw late, so never look just once."""
         end = time.time() + secs
-        while time.time() < end:
+        while not true():
+            if time.time() > end:
+                return False
             self.pump(0.2)
-            if s in self.text():
-                return True
-        return False
+        return True
+
+    def wait_for(self, *words, secs=40):
+        """All of these on the screen at the same time."""
+        return self.until(lambda: all(w in self.text() for w in words), secs)
 
     def send(self, *keys):
         for k in keys:
@@ -79,27 +84,27 @@ def tui(tmp_path):
 def test_globe_search_play_and_quit(tui, tmp_path):
     t = tui(["--demo"])
     assert t.wait_for("Where to?"), t.text()
-    assert "Globe" in t.text() and "Near Find Lands" in t.text()
+    assert t.wait_for("Globe", "Near Find Lands"), t.text()
     t.send("/", *"country:japan", "ENTER", "ENTER")
     assert t.wait_for("on the air"), t.text()
-    assert "Japan" in t.text() and "LIVE" in t.text()
+    assert t.wait_for("Japan", "LIVE"), t.text()
     t.send(" ")
-    assert "paused" in t.text()
+    assert t.wait_for("paused"), t.text()
     t.send(" ", "v")
-    assert "Shea" in t.text()
+    assert t.wait_for("Shea"), t.text()
     t.send("v")
-    assert "Car dash" in t.text() and "TUNE" in t.text()
+    assert t.wait_for("Car dash", "TUNE"), t.text()
     t.send("P", "1", "ESC")
-    assert "Even out station loudness" in t.text()
+    assert t.wait_for("Even out station loudness"), t.text()
     t.send("ESC")
     t.pump(0.3)
     t.send("i")
-    assert "Station details" in t.text()
+    assert t.wait_for("Station details"), t.text()
     t.send("i", "q")
-    t.pump(1.5)
-    assert b"\x1b[?1049l" in t.raw                                   # the terminal is given back clean
-    cfg = json.loads((tmp_path / "cfg" / "shearadio" / "config.json").read_text())
-    assert cfg["stage"] == "Car dash"
+    assert t.until(lambda: b"\x1b[?1049l" in t.raw)                   # the terminal is given back clean
+    cfg = tmp_path / "cfg" / "shearadio" / "config.json"
+    assert t.until(lambda: cfg.exists() and '"Car dash"' in cfg.read_text())
+    assert json.loads(cfg.read_text())["stage"] == "Car dash"
 
 
 def test_every_stage_every_size(tui):
@@ -118,10 +123,9 @@ def test_spinning_the_globe_tunes_in(tui):
     t = tui(["--demo"])
     assert t.wait_for("Where to?")
     t.send("g", *"paris", "ENTER")
-    assert t.wait_for("on the air") and "France" in t.text(), t.text()
+    assert t.wait_for("on the air", "France"), t.text()
     t.send("RIGHT", "RIGHT", "RIGHT", "RIGHT")
-    t.pump(3)
-    assert "Paris" not in t.text().split("Now playing")[1]
+    assert t.until(lambda: "Paris" not in t.text().split("Now playing")[-1]), t.text()
 
 
 def test_mouse_and_remote_control(tui):
@@ -132,16 +136,14 @@ def test_mouse_and_remote_control(tui):
     assert t.ctl("vol", "33").returncode == 0
     st = json.loads(t.ctl("status", "--json").stdout)
     assert st["status"] == "playing" and st["station"]
-    t.pump(0.4)
-    assert "33%" in t.text()
+    assert t.wait_for("33%"), t.text()
     t.ctl("off")
-    t.pump(0.4)
-    assert "Now playing  off" in t.text()
+    assert t.wait_for("Now playing  off"), t.text()
 
 
 def test_first_run_downloads_the_directory_and_plays_a_real_stream(tui, town):
     t = tui([], env={"SHEA_API": town.url})
-    assert t.wait_for("book is up to date", 40), t.text()
+    assert t.wait_for("book is up to date", secs=60), t.text()
     clicks = len(town.clicks)
     t.send("/", *"src:rb cc:jp", "ENTER", "ENTER")
     assert t.wait_for("on the air"), t.text()
@@ -152,7 +154,7 @@ def test_first_run_downloads_the_directory_and_plays_a_real_stream(tui, town):
 
 def test_hunt_finds_who_is_playing_it(tui, town):
     t = tui([], env={"SHEA_API": town.url})
-    assert t.wait_for("book is up to date", 40), t.text()
+    assert t.wait_for("book is up to date", secs=60), t.text()
     t.send("/", *"src:rb smooth", "ENTER", "H", *"song 0", "ENTER")
     assert t.wait_for("Artist - Song 0"), t.text()
 
@@ -163,9 +165,9 @@ def test_dj_booth_and_effects(tui):
     t.send("r")
     assert t.wait_for("on the air")
     t.send("J")
-    assert t.wait_for("Shea: \"", 10), t.text()
+    assert t.wait_for("Shea: \""), t.text()
     t.send("x")
-    assert "Turntable" in t.text() and "Reverb" in t.text()
+    assert t.wait_for("Turntable", "Reverb"), t.text()
 
 
 def test_256_color_fallback(tui):
